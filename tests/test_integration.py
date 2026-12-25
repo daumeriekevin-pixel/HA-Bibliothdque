@@ -29,7 +29,7 @@ async def _create(hass, *paths, kind="films"):
     assert result["type"] == "form"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": "Films", "paths": [str(p) for p in paths], "kind": kind, "scan_interval": 5},
+        {"name": "Films", "paths": [str(p) for p in paths], "kind": kind, "scan_interval": 5, "plex_posters": True},
     )
     await hass.async_block_till_done()
     return result
@@ -164,7 +164,7 @@ async def test_several_folders_and_options(hass, tmp_path):
     # Ajout d'un dossier par les options.
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     done = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"paths": [str(a), str(b), str(c)], "scan_interval": 10}
+        flow["flow_id"], {"paths": [str(a), str(b), str(c)], "scan_interval": 10, "plex_posters": True}
     )
     assert done["type"] == "create_entry"
     await hass.async_block_till_done()
@@ -177,6 +177,109 @@ async def test_several_folders_and_options(hass, tmp_path):
     # Sans dossier : refusé.
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     bad = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"paths": [], "scan_interval": 10}
+        flow["flow_id"], {"paths": [], "scan_interval": 10, "plex_posters": True}
     )
     assert bad["errors"] == {"paths": "no_path"}
+
+
+PLEX = "http://plex.local:32400"
+
+
+def _mock_plex(aioclient_mock, movies, episodes=()):
+    aioclient_mock.get(
+        f"{PLEX}/library/sections",
+        json={"MediaContainer": {"Directory": [
+            {"key": "1", "type": "movie"}, {"key": "2", "type": "show"}, {"key": "3", "type": "artist"},
+        ]}},
+    )
+    aioclient_mock.get(f"{PLEX}/library/sections/1/all?type=1", json={"MediaContainer": {"Metadata": movies}})
+    aioclient_mock.get(f"{PLEX}/library/sections/2/all?type=4", json={"MediaContainer": {"Metadata": list(episodes)}})
+    aioclient_mock.get(f"{PLEX}/photo/:/transcode", content=b"\xff\xd8plex-image")
+
+
+def _plex_entry(hass):
+    MockConfigEntry(
+        domain="plex", data={"server_config": {"url": PLEX, "token": "secret"}}
+    ).add_to_hass(hass)
+
+
+async def test_plex_posters(hass, tmp_path, hass_ws_client, hass_client_no_auth, aioclient_mock):
+    assert await async_setup_component(hass, "http", {})
+    _plex_entry(hass)
+    touch(tmp_path / "Dune.2021.1080p" / "Dune.2021.1080p.mkv")  # trouvé par nom de fichier
+    touch(tmp_path / "Astérix & Obélix (2023).mkv")  # trouvé par titre + année
+    touch(tmp_path / "Inconnu.mkv")  # absent de Plex
+    touch(tmp_path / "Local.mkv")
+    Image.new("RGB", (100, 150), "red").save(tmp_path / "Local.jpg")  # image locale prioritaire
+    _mock_plex(aioclient_mock, [
+        {"title": "Dune : première partie", "year": 2021, "thumb": "/library/metadata/1/thumb/11",
+         "Media": [{"Part": [{"file": "/data/films/Dune.2021.1080p/Dune.2021.1080p.mkv"}]}]},
+        {"title": "Asterix & Obelix", "year": 2023, "thumb": "/library/metadata/2/thumb/22",
+         "Media": [{"Part": [{"file": "/data/films/autre.mkv"}]}]},
+        {"title": "Local", "year": None, "thumb": "/library/metadata/3/thumb/33", "Media": []},
+        {"title": "Sans affiche", "Media": []},
+    ])
+    entry = (await _create(hass, tmp_path))["result"]
+
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "bibliotheque/subscribe"})
+    await ws.receive_json()
+    items = {i["title"]: i for i in (await ws.receive_json())["event"]["libraries"][0]["items"]}
+    assert items["Inconnu"]["poster"] is None
+    assert items["Dune"]["poster"] and items["Astérix & Obélix"]["poster"]
+
+    client = await hass_client_no_auth()
+    calls = len(aioclient_mock.mock_calls)
+    resp = await client.get(items["Dune"]["poster"])
+    assert resp.status == 200 and await resp.read() == b"\xff\xd8plex-image"
+    method, url, _, headers = aioclient_mock.mock_calls[-1]
+    assert url.query["url"] == "/library/metadata/1/thumb/11"
+    assert headers["X-Plex-Token"] == "secret"
+    # Deuxième demande : servie depuis le disque, sans rappeler Plex.
+    assert (await client.get(items["Dune"]["poster"])).status == 200
+    assert len(aioclient_mock.mock_calls) == calls + 1
+    # L'image locale ne passe pas par Plex.
+    local = await client.get(items["Local"]["poster"])
+    assert (await local.read())[:2] == b"\xff\xd8" and len(aioclient_mock.mock_calls) == calls + 1
+
+    # Plex arrêté après un rechargement : les affiches déjà connues restent.
+    aioclient_mock.clear_requests()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = hass.config_entries.async_get_entry(entry.entry_id).runtime_data
+    dune = next(i for i in coordinator.data if i.title == "Dune")
+    assert coordinator.poster_url(dune) == items["Dune"]["poster"].split("?")[0] + "?" + items["Dune"]["poster"].split("?")[1]
+    assert (await client.get(coordinator.poster_url(dune))).status == 200
+
+    # Option désactivée : plus d'affiches Plex.
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"paths": [str(tmp_path)], "scan_interval": 5, "plex_posters": False}
+    )
+    await hass.async_block_till_done()
+    coordinator = hass.config_entries.async_get_entry(entry.entry_id).runtime_data
+    dune = next(i for i in coordinator.data if i.title == "Dune")
+    assert coordinator.poster_url(dune) is None
+
+
+async def test_plex_series_and_failure(hass, tmp_path, aioclient_mock):
+    _plex_entry(hass)
+    touch(tmp_path / "Dark" / "Saison 1" / "Dark.S01E01.mkv")
+    touch(tmp_path / "Loki - Saison 1" / "e1.mkv")
+    _mock_plex(aioclient_mock, [], [
+        {"grandparentTitle": "Dark", "grandparentThumb": "/library/metadata/9/thumb/1",
+         "Media": [{"Part": [{"file": "/media/Series/Dark/Saison 1/Dark.S01E01.mkv"}]}]},
+        {"grandparentTitle": "Loki", "grandparentThumb": "/library/metadata/8/thumb/1",
+         "Media": [{"Part": [{"file": "/media/Series/Loki - Saison 1/e1.mkv"}]}]},
+    ])
+    entry = (await _create(hass, tmp_path, kind="series"))["result"]
+    coordinator = entry.runtime_data
+    assert all(coordinator.poster_url(i) for i in coordinator.data) and len(coordinator.data) == 2
+
+
+async def test_plex_down_does_not_break_scan(hass, tmp_path, aioclient_mock):
+    _plex_entry(hass)
+    touch(tmp_path / "A.mkv")
+    aioclient_mock.get(f"{PLEX}/library/sections", status=500)
+    await _create(hass, tmp_path)
+    assert hass.states.get("sensor.films_titles").state == "1"

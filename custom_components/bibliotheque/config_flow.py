@@ -20,6 +20,7 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_KIND,
     CONF_PATHS,
+    CONF_PLEX,
     CONF_SCAN_INTERVAL,
     CONF_TOKEN,
     DEFAULT_SCAN_INTERVAL,
@@ -87,6 +88,7 @@ class BibliothequeConfigFlow(ConfigFlow, domain=DOMAIN):
                     options={
                         CONF_PATHS: paths,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_PLEX: user_input[CONF_PLEX],
                     },
                 )
         folders = await self.hass.async_add_executor_job(list_folders)
@@ -108,6 +110,7 @@ class BibliothequeConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_SCAN_INTERVAL,
                     default=values.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                 ): _INTERVAL,
+                vol.Required(CONF_PLEX, default=values.get(CONF_PLEX, True)): bool,
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -135,6 +138,7 @@ class BibliothequeOptionsFlow(OptionsFlow):
                     data={
                         CONF_PATHS: paths,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                        CONF_PLEX: user_input[CONF_PLEX],
                     }
                 )
         current = list(options.get(CONF_PATHS, []))
@@ -153,6 +157,9 @@ class BibliothequeOptionsFlow(OptionsFlow):
                         options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                     ),
                 ): _INTERVAL,
+                vol.Required(
+                    CONF_PLEX, default=values.get(CONF_PLEX, options.get(CONF_PLEX, True))
+                ): bool,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)

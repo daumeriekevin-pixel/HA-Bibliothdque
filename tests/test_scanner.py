@@ -1,6 +1,6 @@
 import pytest
 
-from custom_components.bibliotheque.scanner import clean_title, scan_library
+from custom_components.bibliotheque.scanner import clean_title, list_folders, scan_library
 
 
 @pytest.mark.parametrize(
@@ -72,3 +72,12 @@ def test_several_folders(tmp_path):
     assert len(items) == 2 and len({i.id for i in items}) == 2
     with pytest.raises(FileNotFoundError):
         scan_library([str(tmp_path / "a"), str(tmp_path / "zzz")])
+
+
+def test_list_folders(tmp_path):
+    for i in range(30):
+        touch(tmp_path / "Films" / f"Film {i}" / "f.mkv")
+    touch(tmp_path / "NAS" / "Series" / "Dark" / "e.mkv")
+    touch(tmp_path / "NAS" / "Films" / "x.mkv")
+    found = [p[len(str(tmp_path)):] for p in list_folders((str(tmp_path),))]
+    assert found == ["/Films", "/NAS", "/NAS/Films", "/NAS/Series", "/NAS/Series/Dark"]

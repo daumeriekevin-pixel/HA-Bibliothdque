@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, POSTER_URL, SIGNAL_UPDATED
+from .plex import async_download_poster, plex_server
 
 _LOGGER = logging.getLogger(__name__)
 THUMB_SIZE = (400, 600)
@@ -99,12 +100,25 @@ class PosterView(HomeAssistantView):
             or not hmac.compare_digest(token, entry.runtime_data.token)
         ):
             raise web.HTTPNotFound
-        item = entry.runtime_data.get_item(item_id)
-        if item is None or not item.poster:
+        coordinator = entry.runtime_data
+        item = coordinator.get_item(item_id)
+        if item is None:
             raise web.HTTPNotFound
-        path = await hass.async_add_executor_job(
-            _thumbnail, item.poster, item.poster_mtime, f"{entry_id}-{item_id}"
-        )
+        if item.poster:
+            path = await hass.async_add_executor_job(
+                _thumbnail, item.poster, item.poster_mtime, f"{entry_id}-{item_id}"
+            )
+        elif thumb := coordinator.plex_thumb(item):
+            # Téléchargée une seule fois depuis Plex, puis servie depuis le disque.
+            path = coordinator.plex_cache_file(item, thumb)
+            if not await hass.async_add_executor_job(os.path.isfile, path):
+                server = plex_server(hass)
+                if server is None or not await async_download_poster(
+                    hass, server, thumb, path
+                ):
+                    raise web.HTTPNotFound
+        else:
+            raise web.HTTPNotFound
         if not await hass.async_add_executor_job(os.path.isfile, path):
             raise web.HTTPNotFound
         return web.FileResponse(

@@ -8,11 +8,13 @@
           "name": "Nom",
           "kind": "Type",
           "scan_interval": "Intervalle de scan",
-          "paths": "Dossiers"
+          "paths": "Dossiers",
+          "plex_posters": "Affiches depuis Plex"
         },
         "data_description": {
           "kind": "Films : chaque fichier vidéo est un titre. Séries : chaque dossier est un titre.",
-          "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films."
+          "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films.",
+          "plex_posters": "Si l'intégration Plex est configurée dans Home Assistant, les titres sans image dans leur dossier reçoivent l'affiche de Plex."
         }
       }
     },
@@ -30,10 +32,12 @@
         "title": "Options",
         "data": {
           "scan_interval": "Intervalle de scan",
-          "paths": "Dossiers"
+          "paths": "Dossiers",
+          "plex_posters": "Affiches depuis Plex"
         },
         "data_description": {
-          "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films."
+          "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films.",
+          "plex_posters": "Si l'intégration Plex est configurée dans Home Assistant, les titres sans image dans leur dossier reçoivent l'affiche de Plex."
         }
       }
     },

@@ -8,11 +8,13 @@
           "name": "Name",
           "kind": "Type",
           "scan_interval": "Scan interval",
-          "paths": "Folders"
+          "paths": "Folders",
+          "plex_posters": "Posters from Plex"
         },
         "data_description": {
           "kind": "Movies: each video file is a title. Series: each folder is a title.",
-          "paths": "Tick one or more folders; you can also type a path, e.g. /media/NAS/Movies."
+          "paths": "Tick one or more folders; you can also type a path, e.g. /media/NAS/Movies.",
+          "plex_posters": "If the Plex integration is set up in Home Assistant, titles without an image in their folder get the Plex poster."
         }
       }
     },
@@ -30,10 +32,12 @@
         "title": "Options",
         "data": {
           "scan_interval": "Scan interval",
-          "paths": "Folders"
+          "paths": "Folders",
+          "plex_posters": "Posters from Plex"
         },
         "data_description": {
-          "paths": "Tick one or more folders; you can also type a path, e.g. /media/NAS/Movies."
+          "paths": "Tick one or more folders; you can also type a path, e.g. /media/NAS/Movies.",
+          "plex_posters": "If the Plex integration is set up in Home Assistant, titles without an image in their folder get the Plex poster."
         }
       }
     },

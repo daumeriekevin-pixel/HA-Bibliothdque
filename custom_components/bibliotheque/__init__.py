@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
@@ -13,7 +14,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .api import PosterView, async_register_websocket
-from .const import DOMAIN, FRONTEND_URL, VERSION
+from .const import DOMAIN, FRONTEND_URL, POSTER_CACHE_DIR, VERSION
 from .coordinator import BibliothequeConfigEntry, BibliothequeCoordinator, store_key
 
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
@@ -62,3 +63,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: BibliothequeConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: BibliothequeConfigEntry) -> None:
     await Store(hass, 1, store_key(entry.entry_id)).async_remove()
+    cache = hass.config.path(POSTER_CACHE_DIR, entry.entry_id)
+    await hass.async_add_executor_job(lambda: shutil.rmtree(cache, ignore_errors=True))
