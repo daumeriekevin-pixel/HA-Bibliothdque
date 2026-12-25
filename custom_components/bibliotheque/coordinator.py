@@ -247,6 +247,7 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
                 "id": item.id,
                 "title": item.title,
                 "year": item.year,
+                "released": self._released(item),
                 "added": self.added(item),
                 "episodes": item.episodes,
                 "poster": self.poster_url(item),
@@ -258,6 +259,12 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
                 entry["title"] = meta.get("title") or item.title
             result.append(entry)
         return result
+
+    def _released(self, item: MediaItem) -> str | None:
+        """Date de sortie (Plex), sinon l'année lue dans le nom du fichier."""
+        meta = self.plex_meta(item) or {}
+        year = item.year or meta.get("year")
+        return meta.get("released") or (str(year) if year else None)
 
     def _flags(self, item: MediaItem) -> dict[str, Any]:
         meta = self.plex_meta(item)
@@ -271,6 +278,7 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
             "library": self.config_entry.title,
             "title": item.title,
             "year": item.year or meta.get("year"),
+            "released": meta.get("released"),
             "file": display(os.path.basename(item.path)),
             "added": self.added(item),
             "episodes": item.episodes,

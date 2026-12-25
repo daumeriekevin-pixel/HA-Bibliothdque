@@ -216,6 +216,7 @@ async def test_plex_posters(hass, tmp_path, hass_ws_client, hass_client_no_auth,
     _mock_plex(aioclient_mock, [
         {"ratingKey": "101", "summary": "Sur Arrakis…", "duration": 9300000, "audienceRating": 8.34,
          "contentRating": "Tous publics", "Genre": [{"tag": "Science-fiction"}], "viewCount": 2,
+         "originallyAvailableAt": "2021-09-15",
          "title": "Dune : première partie", "year": 2021, "thumb": "/library/metadata/1/thumb/11",
          "Media": [{"Part": [{"file": "/data/films/Dune.2021.1080p/Dune.2021.1080p.mkv"}]}]},
         {"ratingKey": "102", "title": "Asterix & Obelix", "year": 2023, "thumb": "/library/metadata/2/thumb/22",
@@ -233,6 +234,9 @@ async def test_plex_posters(hass, tmp_path, hass_ws_client, hass_client_no_auth,
     assert items["Dune"]["poster"] and items["Astérix & Obélix"]["poster"]
 
     assert items["Dune"]["watched"] is True and items["Astérix & Obélix"]["watched"] is False
+    # Date de sortie : celle de Plex, sinon l'année du nom de fichier, sinon rien.
+    assert items["Dune"]["released"] == "2021-09-15"
+    assert items["Astérix & Obélix"]["released"] == "2023" and items["Inconnu"]["released"] is None
     assert "watched" not in items["Inconnu"]
     await ws.send_json({"id": 2, "type": "bibliotheque/details", "entry_id": entry.entry_id, "item_id": items["Dune"]["id"]})
     detail = (await ws.receive_json())["result"]

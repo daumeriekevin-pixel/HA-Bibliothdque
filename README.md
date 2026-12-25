@@ -29,7 +29,8 @@ Onglets par bibliothèque, recherche, filtre « Non vus », et une fiche au touc
 type: custom:bibliotheque-card
 title: Bibliothèque   # facultatif
 library: Films        # facultatif : une seule bibliothèque ; vide = toutes, avec onglets
-sort: recent          # recent | title
+sort: recent          # recent (ajout) | release (sortie) | title
+show_sort: true       # boutons « Derniers ajouts / Dernières sorties »
 layout: grid          # grid | row (bande défilante) | rows (une bande par bibliothèque,
                       #   avec une recherche commune)
 fit_height: false     # rows : ajuste la taille des affiches à la hauteur de l'écran

@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.4.0";
+const CARD_VERSION = "0.4.1";
 
 const STYLE = `
   :host { display: block; }
@@ -135,6 +135,7 @@ class BibliothequeCard extends HTMLElement {
               mode: "dropdown",
               options: [
                 { value: "recent", label: "Derniers ajouts d'abord" },
+                { value: "release", label: "Dernières sorties d'abord" },
                 { value: "title", label: "Ordre alphabétique" },
               ],
             },
@@ -161,6 +162,7 @@ class BibliothequeCard extends HTMLElement {
         { name: "show_tabs", selector: { boolean: {} } },
         { name: "show_search", selector: { boolean: {} } },
         { name: "show_unseen", selector: { boolean: {} } },
+        { name: "show_sort", selector: { boolean: {} } },
         { name: "player", selector: { entity: { domain: "media_player", integration: "plex" } } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "launcher_source", selector: { text: {} } },
@@ -174,6 +176,7 @@ class BibliothequeCard extends HTMLElement {
           layout: "Présentation",
           fit_height: "Bandes : ajuster la taille pour remplir la hauteur de l'écran",
           show_unseen: "Afficher le bouton « Non vus »",
+          show_sort: "Afficher le choix du tri (ajout / sortie)",
           max: "Nombre maximum d'affiches",
           poster_width: "Largeur minimale d'une affiche",
           new_days: "Badge « Nouveau » pendant",
@@ -191,9 +194,15 @@ class BibliothequeCard extends HTMLElement {
   setConfig(config) {
     this._config = {
       sort: "recent", layout: "grid", show_titles: true, show_tabs: true,
-      show_search: true, show_unseen: true,
+      show_search: true, show_unseen: true, show_sort: true,
       new_days: 7, poster_width: 130, launcher_source: "com.plexapp.android", ...config,
     };
+    // Le tri choisi sur l'écran est retenu par appareil.
+    let saved = null;
+    try {
+      saved = window.localStorage.getItem("bibliotheque-card-sort");
+    } catch (err) { /* stockage indisponible */ }
+    this._sort = this._config.show_sort && ["recent", "release"].includes(saved) ? saved : this._config.sort;
     this._build();
   }
 
@@ -259,8 +268,11 @@ class BibliothequeCard extends HTMLElement {
     const query = fold(this._query.trim());
     if (query) items = items.filter((item) => fold(item.title).includes(query));
     if (this._unseen) items = items.filter((item) => item.watched === false);
-    if (this._config.sort === "title") {
+    if (this._sort === "title") {
       items.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }));
+    } else if (this._sort === "release") {
+      // Date de sortie décroissante ; les titres sans date vont à la fin.
+      items.sort((a, b) => (b.released || "").localeCompare(a.released || "") || b.added - a.added);
     } else {
       items.sort((a, b) => b.added - a.added);
     }
@@ -299,7 +311,22 @@ class BibliothequeCard extends HTMLElement {
       this._limit = PAGE;
       this._refresh();
     });
-    this._toolbar.append(this._tabsEl, this._searchEl, this._unseenEl);
+    this._sortEl = el("div", "tabs");
+    for (const [value, label] of [["recent", "Derniers ajouts"], ["release", "Dernières sorties"]]) {
+      const chip = el("button", "chip", label);
+      chip.dataset.sort = value;
+      chip.addEventListener("click", () => {
+        this._sort = value;
+        try {
+          window.localStorage.setItem("bibliotheque-card-sort", value);
+        } catch (err) { /* stockage indisponible */ }
+        this._limit = PAGE;
+        this._limits = {};
+        this._refresh();
+      });
+      this._sortEl.appendChild(chip);
+    }
+    this._toolbar.append(this._tabsEl, this._searchEl, this._sortEl, this._unseenEl);
 
     this._body = el("div");
     this._banner = el("div", "banner");
@@ -344,7 +371,9 @@ class BibliothequeCard extends HTMLElement {
     const known = libs.some((lib) => lib.items.some((item) => item.watched !== undefined));
     this._unseenEl.style.display = known && this._config.show_unseen ? "" : "none";
     if (!this._config.show_unseen) this._unseen = false;
-    const shown = [tabs, this._config.show_search, known && this._config.show_unseen];
+    this._sortEl.style.display = this._config.show_sort ? "" : "none";
+    for (const chip of this._sortEl.children) chip.className = "chip" + (chip.dataset.sort === this._sort ? " on" : "");
+    const shown = [tabs, this._config.show_search, this._config.show_sort, known && this._config.show_unseen];
     if (ready && !shown.some(Boolean)) this._toolbar.style.display = "none";
     this._unseenEl.className = "chip" + (this._unseen ? " on" : "");
     this._header.style.display = rows && !this._config.title ? "none" : "";
@@ -451,7 +480,7 @@ class BibliothequeCard extends HTMLElement {
       this._config.max = max;
       if (!items.length && (searching || lib.ready !== false)) continue;
       const section = el("div", "section");
-      section.dataset.key = `${lib.entry_id}|${this._query}|${this._unseen}`;
+      section.dataset.key = `${lib.entry_id}|${this._query}|${this._unseen}|${this._sort}`;
       const head = el("div", "section-head");
       head.appendChild(el("div", "section-title", lib.name));
       head.appendChild(el("div", "count", items.length ? `${items.length} titre${items.length > 1 ? "s" : ""}` : ""));
@@ -551,7 +580,8 @@ class BibliothequeCard extends HTMLElement {
 
     const lines = [];
     const first = [];
-    if (detail.year) first.push(String(detail.year));
+    if (detail.released) first.push(`Sorti le ${new Date(detail.released + "T12:00:00").toLocaleDateString()}`);
+    else if (detail.year) first.push(String(detail.year));
     if (detail.minutes) first.push(detail.minutes >= 60 ? `${Math.floor(detail.minutes / 60)} h ${String(detail.minutes % 60).padStart(2, "0")}` : `${detail.minutes} min`);
     if (detail.episodes > 1) first.push(`${detail.episodes} épisodes`);
     if (detail.certificate) first.push(detail.certificate);
