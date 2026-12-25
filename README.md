@@ -30,12 +30,14 @@ type: custom:bibliotheque-card
 title: Bibliothèque   # facultatif
 library: Films        # facultatif : une seule bibliothèque ; vide = toutes, avec onglets
 sort: recent          # recent | title
+layout: grid          # grid | row (bande horizontale défilante)
 max: 60               # facultatif
 poster_width: 130     # largeur minimale d'une affiche, en px
 new_days: 7           # durée du badge « Nouveau » (0 = jamais)
 show_titles: true
 show_tabs: true
 show_search: true
+show_unseen: true     # bouton « Non vus »
 # Bouton « Lire » (titres connus de Plex) :
 player: media_player.plex_tv            # lecteur de l'intégration Plex
 launcher: media_player.firetv           # facultatif : appareil à allumer si Plex est fermé

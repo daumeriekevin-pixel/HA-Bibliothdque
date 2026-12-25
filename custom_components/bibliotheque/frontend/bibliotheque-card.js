@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.3.0";
+const CARD_VERSION = "0.3.1";
 
 const STYLE = `
   :host { display: block; }
@@ -24,6 +24,12 @@ const STYLE = `
   .grid { display: grid; gap: 10px;
     grid-template-columns: repeat(auto-fill, minmax(var(--poster-width, 130px), 1fr)); }
   .item { min-width: 0; cursor: pointer; }
+  /* Bande horizontale : une seule ligne, que l'on fait défiler au doigt. */
+  .grid.row { display: flex; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin; overscroll-behavior-x: contain; }
+  .grid.row .item { flex: 0 0 var(--poster-width, 130px); scroll-snap-align: start; }
+  .grid.row .more-cell { flex: 0 0 auto; display: flex; align-items: center; padding: 0 6px; }
   .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden;
     background: var(--secondary-background-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
   .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -126,12 +132,25 @@ class BibliothequeCard extends HTMLElement {
             },
           },
         },
+        {
+          name: "layout",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "grid", label: "Grille" },
+                { value: "row", label: "Bande horizontale défilante" },
+              ],
+            },
+          },
+        },
         { name: "max", selector: { number: { min: 1, max: 5000, mode: "box" } } },
         { name: "poster_width", selector: { number: { min: 70, max: 300, mode: "box", unit_of_measurement: "px" } } },
         { name: "new_days", selector: { number: { min: 0, max: 365, mode: "box", unit_of_measurement: "j" } } },
         { name: "show_titles", selector: { boolean: {} } },
         { name: "show_tabs", selector: { boolean: {} } },
         { name: "show_search", selector: { boolean: {} } },
+        { name: "show_unseen", selector: { boolean: {} } },
         { name: "player", selector: { entity: { domain: "media_player", integration: "plex" } } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "launcher_source", selector: { text: {} } },
@@ -142,6 +161,8 @@ class BibliothequeCard extends HTMLElement {
           title: "Titre de la carte",
           library: "Bibliothèque (vide = toutes, avec onglets)",
           sort: "Tri",
+          layout: "Présentation",
+          show_unseen: "Afficher le bouton « Non vus »",
           max: "Nombre maximum d'affiches",
           poster_width: "Largeur minimale d'une affiche",
           new_days: "Badge « Nouveau » pendant",
@@ -158,7 +179,8 @@ class BibliothequeCard extends HTMLElement {
 
   setConfig(config) {
     this._config = {
-      sort: "recent", show_titles: true, show_tabs: true, show_search: true,
+      sort: "recent", layout: "grid", show_titles: true, show_tabs: true,
+      show_search: true, show_unseen: true,
       new_days: 7, poster_width: 130, launcher_source: "com.plexapp.android", ...config,
     };
     this._build();
@@ -290,7 +312,10 @@ class BibliothequeCard extends HTMLElement {
     }
     this._searchEl.style.display = this._config.show_search ? "" : "none";
     const known = libs.some((lib) => lib.items.some((item) => item.watched !== undefined));
-    this._unseenEl.style.display = known ? "" : "none";
+    this._unseenEl.style.display = known && this._config.show_unseen ? "" : "none";
+    if (!this._config.show_unseen) this._unseen = false;
+    const shown = [tabs, this._config.show_search, known && this._config.show_unseen];
+    if (ready && !shown.some(Boolean)) this._toolbar.style.display = "none";
     this._unseenEl.className = "chip" + (this._unseen ? " on" : "");
     this._renderGrid();
   }
@@ -317,7 +342,10 @@ class BibliothequeCard extends HTMLElement {
       return this._message(this._query || this._unseen ? "Aucun titre ne correspond." : "Aucun titre trouvé dans ce dossier.");
     }
 
-    const grid = el("div", "grid");
+    const row = this._config.layout === "row";
+    const previous = row && this._body.querySelector(".grid.row");
+    const scroll = previous ? previous.scrollLeft : 0;
+    const grid = el("div", row ? "grid row" : "grid");
     grid.style.setProperty("--poster-width", `${Number(this._config.poster_width) || 130}px`);
     const newDays = Number(this._config.new_days) || 0;
     const newLimit = Date.now() / 1000 - newDays * 86400;
@@ -344,13 +372,22 @@ class BibliothequeCard extends HTMLElement {
     }
     this._body.replaceChildren(grid);
     if (items.length > this._limit) {
-      const more = el("button", "btn more", `Afficher plus (${items.length - this._limit} restants)`);
+      const rest = items.length - this._limit;
+      const more = el("button", row ? "btn" : "btn more", row ? `+ ${rest}` : `Afficher plus (${rest} restants)`);
       more.addEventListener("click", () => {
         this._limit += PAGE;
         this._renderGrid();
       });
-      this._body.appendChild(more);
+      if (row) {
+        const cell = el("div", "more-cell");
+        cell.appendChild(more);
+        grid.appendChild(cell);
+      } else {
+        this._body.appendChild(more);
+      }
     }
+    // Une mise à jour (nouveau scan) ne doit pas ramener la bande au début.
+    if (scroll) grid.scrollLeft = scroll;
   }
 
   _picture(item) {
