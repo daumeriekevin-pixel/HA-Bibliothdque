@@ -43,6 +43,8 @@ class PlexIndex:
     by_file: dict[str, str] = field(default_factory=dict)
     by_dir: dict[str, str] = field(default_factory=dict)
     by_title: dict[tuple[str, int | None], str] = field(default_factory=dict)
+    # série -> épisodes dans l'ordre (non enregistrés : relus à chaque lecture de Plex)
+    episodes: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     def find(self, item: MediaItem, series: bool) -> dict[str, Any] | None:
         name = os.path.basename(item.path).lower()
@@ -111,6 +113,53 @@ def _date(value: Any) -> str | None:
     return None
 
 
+def _progress(raw: dict[str, Any]) -> dict[str, Any]:
+    """Lecture commencée : part déjà vue, minutes restantes, date du visionnage."""
+    offset, duration = raw.get("viewOffset"), raw.get("duration")
+    if not isinstance(offset, (int, float)) or not isinstance(duration, (int, float)):
+        return {}
+    if offset <= 0 or duration <= 0 or offset >= duration:
+        return {}
+    return {
+        "progress": round(offset / duration, 2),
+        "left": max(1, round((duration - offset) / 60000)),
+        "viewed": raw.get("lastViewedAt") or 0,
+    }
+
+
+def _episode(raw: dict[str, Any]) -> dict[str, Any]:
+    duration = raw.get("duration")
+    season, number = raw.get("parentIndex"), raw.get("index")
+    episode = {
+        "key": str(raw.get("ratingKey")),
+        "s": season if isinstance(season, int) else 0,
+        "e": number if isinstance(number, int) else 0,
+        "title": _text(raw.get("title")),
+        "minutes": round(duration / 60000) if isinstance(duration, (int, float)) else None,
+        "watched": bool(raw.get("viewCount")),
+        **_progress(raw),
+    }
+    episode["label"] = f"S{episode['s']:02d}E{episode['e']:02d}"
+    return episode
+
+
+def _follow_up(meta: dict[str, Any], episodes: list[dict[str, Any]]) -> None:
+    """Épisode à reprendre et épisode suivant d'une série."""
+    episodes.sort(key=lambda ep: (ep["s"], ep["e"]))
+    started = [ep for ep in episodes if "progress" in ep]
+    if started:
+        ep = max(started, key=lambda ep: ep["viewed"])
+        meta["resume"] = {k: ep[k] for k in ("key", "label", "progress", "left", "viewed")}
+    last = max(
+        (i for i, ep in enumerate(episodes) if ep["watched"] or "progress" in ep), default=None
+    )
+    if last is not None:
+        for ep in episodes[last + 1 :]:
+            if not ep["watched"]:
+                meta["next"] = {"key": ep["key"], "label": ep["label"]}
+                break
+
+
 def _meta(raw: dict[str, Any], kind: str) -> dict[str, Any]:
     """Ce que l'on garde d'une fiche Plex (stocké, donc compact et sûr)."""
     if kind == "show":
@@ -136,6 +185,11 @@ def _meta(raw: dict[str, Any], kind: str) -> dict[str, Any]:
         ][:4],
         "watched": watched,
     }
+    if kind == "show":
+        if isinstance(total, int) and isinstance(seen, int) and 0 < seen < total:
+            meta["unseen"] = total - seen  # série commencée : épisodes restants
+    else:
+        meta.update(_progress(raw))
     return {k: v for k, v in meta.items() if v not in (None, [], "")}
 
 
@@ -170,10 +224,14 @@ async def async_build_index(hass: HomeAssistant, server: PlexServer) -> PlexInde
                 show = str(raw.get("grandparentRatingKey"))
                 if show not in index.metas:
                     continue
+                if raw.get("ratingKey") is not None:
+                    index.episodes.setdefault(show, []).append(_episode(raw))
                 for file in _files(raw):
                     # Tous les dossiers parents : le dossier de la série en fait partie.
                     for part in file.replace("\\", "/").split("/")[1:-1]:
                         index.by_dir.setdefault(part.lower(), show)
+            for show, episodes in index.episodes.items():
+                _follow_up(index.metas[show], episodes)
     return index
 
 

@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.4.1";
+const CARD_VERSION = "0.5.0";
 
 const STYLE = `
   :host { display: block; }
@@ -48,6 +48,10 @@ const STYLE = `
     font-weight: 700; display: flex; align-items: center; justify-content: center; }
   .episodes { position: absolute; bottom: 6px; right: 6px; padding: 2px 7px;
     border-radius: 10px; font-size: 11px; background: rgba(0,0,0,.65); color: #fff; }
+  .left { position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 10px;
+    font-size: 11px; background: rgba(0,0,0,.72); color: #fff; }
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0,0,0,.6); }
+  .progress span { display: block; height: 100%; background: #e5a00d; }
   .caption { padding: 6px 2px 0; font-size: 12.5px; line-height: 1.3;
     color: var(--primary-text-color); white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
@@ -83,6 +87,35 @@ const STYLE = `
     color: var(--primary-text-color); }
   .btn.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .btn[disabled] { opacity: .5; cursor: default; }
+  .sheet .pick { font-size: 13px; color: var(--primary-color); margin-bottom: 12px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .seasons { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 6px; }
+  .ep { display: flex; align-items: center; gap: 10px; padding: 9px 6px; font-size: 14px;
+    border-top: 1px solid var(--divider-color, #333); }
+  .ep.playable { cursor: pointer; }
+  .ep.next { background: rgba(3,169,244,.13); border-radius: 8px; border-top-color: transparent; }
+  .ep .ok { width: 16px; color: #7ddc8a; }
+  .ep .num { width: 24px; color: var(--secondary-text-color); }
+  .ep .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ep .dur { font-size: 12.5px; color: var(--secondary-text-color); white-space: nowrap; }
+  .ep .go { color: var(--primary-color); font-size: 16px; }
+  /* Barre de lecture, en bas de l'écran pendant une lecture. */
+  .now { position: fixed; bottom: 0; z-index: 5; height: 76px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 12px; padding: 0 14px;
+    background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
+    border-top: 1px solid var(--divider-color, #333); box-shadow: 0 -2px 10px rgba(0,0,0,.35); }
+  .now .what { flex: 1; min-width: 0; }
+  .now .t1 { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now .t2 { font-size: 12.5px; color: var(--secondary-text-color); margin: 2px 0 7px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now .line { height: 4px; border-radius: 2px; background: var(--divider-color, #444); }
+  .now .line span { display: block; height: 100%; width: 0; border-radius: 2px; background: #e5a00d; }
+  .now .keys { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .key { width: 42px; height: 42px; border-radius: 50%; padding: 0; cursor: pointer;
+    border: 1px solid var(--divider-color, #555); background: none; color: var(--primary-text-color);
+    font: inherit; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .key.main { width: 54px; height: 54px; font-size: 20px; border-color: var(--primary-color);
+    background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .status { font-size: 13px; color: var(--secondary-text-color); flex-basis: 100%; }
 `;
 
@@ -103,6 +136,16 @@ function el(tag, className, text) {
 
 function fold(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function remaining(minutes) {
+  return minutes >= 60 ? `reste ${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}` : `reste ${minutes} min`;
+}
+
+function clock(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const pad = (n) => String(n).padStart(2, "0");
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`;
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -163,6 +206,9 @@ class BibliothequeCard extends HTMLElement {
         { name: "show_search", selector: { boolean: {} } },
         { name: "show_unseen", selector: { boolean: {} } },
         { name: "show_sort", selector: { boolean: {} } },
+        { name: "show_resume", selector: { boolean: {} } },
+        { name: "show_random", selector: { boolean: {} } },
+        { name: "show_player", selector: { boolean: {} } },
         { name: "player", selector: { entity: { domain: "media_player", integration: "plex" } } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "launcher_source", selector: { text: {} } },
@@ -177,6 +223,9 @@ class BibliothequeCard extends HTMLElement {
           fit_height: "Bandes : ajuster la taille pour remplir la hauteur de l'écran",
           show_unseen: "Afficher le bouton « Non vus »",
           show_sort: "Afficher le choix du tri (ajout / sortie)",
+          show_resume: "Bandes : afficher la bande « Reprendre »",
+          show_random: "Afficher le bouton « Au hasard »",
+          show_player: "Afficher la barre de lecture (pause, stop, muet)",
           max: "Nombre maximum d'affiches",
           poster_width: "Largeur minimale d'une affiche",
           new_days: "Badge « Nouveau » pendant",
@@ -195,6 +244,7 @@ class BibliothequeCard extends HTMLElement {
     this._config = {
       sort: "recent", layout: "grid", show_titles: true, show_tabs: true,
       show_search: true, show_unseen: true, show_sort: true,
+      show_resume: true, show_random: true, show_player: true,
       new_days: 7, poster_width: 130, launcher_source: "com.plexapp.android", ...config,
     };
     // Le tri choisi sur l'écran est retenu par appareil.
@@ -210,6 +260,7 @@ class BibliothequeCard extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     if (first) this._subscribe();
+    this._updateNow();
   }
 
   connectedCallback() {
@@ -226,6 +277,8 @@ class BibliothequeCard extends HTMLElement {
 
   disconnectedCallback() {
     window.removeEventListener("resize", this._onResize);
+    clearInterval(this._tick);
+    this._tick = null;
     if (this._unsub) {
       this._unsub.then((unsub) => unsub()).catch(() => {});
       this._unsub = null;
@@ -326,7 +379,9 @@ class BibliothequeCard extends HTMLElement {
       });
       this._sortEl.appendChild(chip);
     }
-    this._toolbar.append(this._tabsEl, this._searchEl, this._sortEl, this._unseenEl);
+    this._randomEl = el("button", "chip", "🎲 Au hasard");
+    this._randomEl.addEventListener("click", () => this._random());
+    this._toolbar.append(this._tabsEl, this._searchEl, this._sortEl, this._unseenEl, this._randomEl);
 
     this._body = el("div");
     this._banner = el("div", "banner");
@@ -335,7 +390,10 @@ class BibliothequeCard extends HTMLElement {
     const reload = el("button", "btn primary", "Recharger");
     reload.addEventListener("click", () => window.location.reload());
     this._banner.appendChild(reload);
-    card.append(this._banner, this._header, this._toolbar, this._body);
+    this._now = el("div", "now");
+    this._now.style.display = "none";
+    this._nowSig = null;
+    card.append(this._banner, this._header, this._toolbar, this._body, this._now);
     this._card = card;
     this._refresh();
   }
@@ -373,11 +431,13 @@ class BibliothequeCard extends HTMLElement {
     if (!this._config.show_unseen) this._unseen = false;
     this._sortEl.style.display = this._config.show_sort ? "" : "none";
     for (const chip of this._sortEl.children) chip.className = "chip" + (chip.dataset.sort === this._sort ? " on" : "");
-    const shown = [tabs, this._config.show_search, this._config.show_sort, known && this._config.show_unseen];
+    this._randomEl.style.display = this._config.show_random ? "" : "none";
+    const shown = [tabs, this._config.show_search, this._config.show_sort, known && this._config.show_unseen, this._config.show_random];
     if (ready && !shown.some(Boolean)) this._toolbar.style.display = "none";
     this._unseenEl.className = "chip" + (this._unseen ? " on" : "");
     this._header.style.display = rows && !this._config.title ? "none" : "";
     this._renderGrid();
+    this._updateNow();
   }
 
   _message(text) {
@@ -391,13 +451,22 @@ class BibliothequeCard extends HTMLElement {
     cell.addEventListener("click", () => this._open(item));
     const poster = el("div", "poster");
     poster.appendChild(this._picture(item));
-    if (newDays > 0 && item.added >= Date.now() / 1000 - newDays * 86400) poster.appendChild(el("div", "badge", "Nouveau"));
+    if (item.resuming) poster.appendChild(el("div", "left", remaining(item.resuming.left)));
+    else if (newDays > 0 && item.added >= Date.now() / 1000 - newDays * 86400) poster.appendChild(el("div", "badge", "Nouveau"));
+    const part = item.resuming ? item.resuming.progress : item.progress;
+    if (part) {
+      const bar = el("div", "progress");
+      bar.appendChild(el("span")).style.width = `${Math.round(part * 100)}%`;
+      poster.appendChild(bar);
+    }
     if (item.watched) {
       const seen = el("div", "seen", "✓");
       seen.title = "Vu";
       poster.appendChild(seen);
     }
-    if (item.episodes > 1) poster.appendChild(el("div", "episodes", `${item.episodes} ép.`));
+    if (item.resuming) { /* la bande « Reprendre » montre le temps restant */ }
+    else if (item.unseen) poster.appendChild(el("div", "episodes", `${item.unseen} ép. non vu${item.unseen > 1 ? "s" : ""}`));
+    else if (item.episodes > 1) poster.appendChild(el("div", "episodes", `${item.episodes} ép.`));
     cell.appendChild(poster);
     if (this._config.show_titles && item.poster) {
       const caption = el("div", "caption", item.title);
@@ -469,8 +538,18 @@ class BibliothequeCard extends HTMLElement {
     for (const node of this._body.querySelectorAll(".section")) {
       scrolls[node.dataset.key] = node.querySelector(".grid").scrollLeft;
     }
-    this._fit(libs.length);
+    const resume = searching || !this._config.show_resume ? [] : this._resumable(libs);
+    this._fit(libs.length + (resume.length ? 1 : 0));
     const sections = [];
+    if (resume.length) {
+      const section = el("div", "section");
+      section.dataset.key = "resume";
+      const head = el("div", "section-head");
+      head.appendChild(el("div", "section-title", "Reprendre"));
+      head.appendChild(el("div", "count", `${resume.length} en cours`));
+      section.append(head, this._strip(resume, true, PAGE, () => {}).grid);
+      sections.push(section);
+    }
     const tab = this._tab;
     for (const lib of libs) {
       this._tab = lib.entry_id; // _items() filtre, trie et limite pour cette bibliothèque
@@ -506,6 +585,138 @@ class BibliothequeCard extends HTMLElement {
     }
   }
 
+  /* Films et épisodes commencés, le dernier regardé d'abord. */
+  _resumable(libs) {
+    const items = [];
+    for (const lib of libs) {
+      for (const item of lib.items) {
+        const at = item.resume || (item.progress ? item : null);
+        if (!at) continue;
+        items.push({
+          ...item,
+          entry_id: lib.entry_id,
+          title: item.resume ? `${item.title} ${item.resume.label}` : item.title,
+          resuming: { left: at.left, progress: at.progress, viewed: at.viewed || 0 },
+        });
+      }
+    }
+    return items.sort((a, b) => b.resuming.viewed - a.resuming.viewed).slice(0, 20);
+  }
+
+  /* Un titre non vu tiré au sort (à défaut, n'importe lequel). */
+  _random() {
+    const libs = this._shown().filter((lib) => lib.items.length);
+    if (!libs.length) return;
+    if (!libs.some((lib) => lib.entry_id === this._randomLib)) this._randomLib = "";
+    let pool = [];
+    for (const lib of libs) {
+      if (this._randomLib && lib.entry_id !== this._randomLib) continue;
+      for (const item of lib.items) pool.push({ ...item, entry_id: lib.entry_id });
+    }
+    const unseen = pool.filter((item) => item.watched === false);
+    const some = unseen.length > 0;
+    if (some) pool = unseen;
+    const item = pool[Math.floor(Math.random() * pool.length)];
+    this._open(item, { libs, text: `🎲 Au hasard · parmi ${pool.length} titre${pool.length > 1 ? "s" : ""}${some ? " non vu" + (pool.length > 1 ? "s" : "") : ""}` });
+  }
+
+  /* Lecture en cours : le lecteur Plex, sinon l'appareil quand Plex y est ouvert. */
+  _nowState() {
+    const { player, launcher, launcher_source: source } = this._config;
+    if (!this._hass || !this._config.show_player) return null;
+    const active = (st) => st && ["playing", "paused", "buffering"].includes(st.state);
+    const plex = player && this._hass.states[player];
+    if (active(plex)) return plex;
+    const tv = launcher && this._hass.states[launcher];
+    if (active(tv) && (!source || tv.attributes.app_id === source || tv.attributes.source === source)) return tv;
+    return null;
+  }
+
+  _position(st) {
+    const a = st.attributes;
+    if (typeof a.media_position !== "number") return null;
+    let pos = a.media_position;
+    if (st.state === "playing" && a.media_position_updated_at) pos += (Date.now() - Date.parse(a.media_position_updated_at)) / 1000;
+    return a.media_duration ? Math.min(pos, a.media_duration) : pos;
+  }
+
+  _updateNow() {
+    if (!this._now) return;
+    const st = this._nowState();
+    const was = this._now.style.display !== "none";
+    if (!st) {
+      this._now.style.display = "none";
+      this._nowSig = null;
+      clearInterval(this._tick);
+      this._tick = null;
+    } else {
+      const a = st.attributes;
+      const sig = [st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
+      if (sig !== this._nowSig) {
+        this._nowSig = sig;
+        this._drawNow(st);
+      }
+      this._now.style.display = "";
+      const rect = this._card.getBoundingClientRect();
+      this._now.style.left = `${rect.left}px`;
+      this._now.style.width = `${rect.width}px`;
+      if (!this._tick && this.isConnected) this._tick = setInterval(() => this._tickNow(), 1000);
+    }
+    this._body.style.paddingBottom = st ? "80px" : "";
+    if (!!st !== was && this._config.layout === "rows" && this._config.fit_height) this._renderGrid();
+  }
+
+  _drawNow(st) {
+    const a = st.attributes;
+    const features = a.supported_features || 0;
+    const name = a.friendly_name || st.entity_id;
+    const title = a.media_series_title && a.media_title ? `${a.media_series_title} · ${a.media_title}` : a.media_title || a.app_name || a.source || name;
+    const what = el("div", "what");
+    what.appendChild(el("div", "t1", title));
+    this._nowSub = what.appendChild(el("div", "t2", name));
+    const line = what.appendChild(el("div", "line"));
+    this._nowLine = line.appendChild(el("span"));
+    const keys = el("div", "keys");
+    const call = (service, data) => this._hass.callService("media_player", service, { entity_id: st.entity_id, ...data }).catch(() => {});
+    const key = (label, tip, action, main) => {
+      const button = el("button", main ? "key main" : "key", label);
+      button.title = tip;
+      button.addEventListener("click", action);
+      keys.appendChild(button);
+    };
+    const seek = (delta) => () => {
+      const now = this._nowState();
+      const pos = now && this._position(now);
+      if (pos !== null && pos !== undefined) call("media_seek", { seek_position: Math.max(0, pos + delta) });
+    };
+    const seekable = features & 2 && this._position(st) !== null;
+    if (seekable) key("−30", "Reculer de 30 secondes", seek(-30));
+    if (st.state === "playing") key("❚❚", "Pause", () => call(features & 1 ? "media_pause" : "media_play_pause"), true);
+    else key("▶", "Lecture", () => call(features & 16384 ? "media_play" : "media_play_pause"), true);
+    if (seekable) key("+30", "Avancer de 30 secondes", seek(30));
+    if (features & 4096) key("■", "Arrêter", () => call("media_stop"));
+    if (features & 8) key(a.is_volume_muted ? "🔇" : "🔊", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
+    this._now.replaceChildren(what, keys);
+    this._tickNow();
+  }
+
+  _tickNow() {
+    const st = this._nowState();
+    if (!st || !this._nowSub) return;
+    const a = st.attributes;
+    const name = a.friendly_name || st.entity_id;
+    const pos = this._position(st);
+    const paused = st.state === "paused" ? " · en pause" : "";
+    if (pos === null) {
+      this._nowSub.textContent = name + paused;
+      this._nowLine.parentElement.style.visibility = "hidden";
+      return;
+    }
+    this._nowSub.textContent = `${name} · ${clock(pos)}${a.media_duration ? " / " + clock(a.media_duration) : ""}${paused}`;
+    this._nowLine.parentElement.style.visibility = a.media_duration ? "" : "hidden";
+    if (a.media_duration) this._nowLine.style.width = `${Math.min(100, (pos / a.media_duration) * 100)}%`;
+  }
+
   /* Taille des affiches pour que toutes les bandes tiennent dans la hauteur de l'écran. */
   _fit(count) {
     this._posterWidth = 0;
@@ -514,7 +725,7 @@ class BibliothequeCard extends HTMLElement {
     if (top >= 0) this._top = top; // mesuré page non défilée, puis conservé
     if (this._top === undefined) return;
     const used = (node) => (node && node.style.display !== "none" ? node.offsetHeight : 0);
-    const chrome = 24 + used(this._banner) + used(this._header) + used(this._toolbar);
+    const chrome = 24 + used(this._banner) + used(this._header) + used(this._toolbar) + (this._nowState() ? 80 : 0);
     const perSection = (window.innerHeight - this._top - chrome - 8 - 14 * (count - 1)) / count;
     // Par bande : son titre, la légende sous l'affiche et la barre de défilement.
     const height = perSection - 34 - (this._config.show_titles ? 24 : 0) - 10;
@@ -540,7 +751,7 @@ class BibliothequeCard extends HTMLElement {
   }
 
   /* Fiche d'un titre. */
-  async _open(item) {
+  async _open(item, pick) {
     this._close();
     const overlay = el("div", "overlay");
     overlay.addEventListener("click", (ev) => {
@@ -567,7 +778,26 @@ class BibliothequeCard extends HTMLElement {
     const close = el("button", "btn", "Fermer");
     close.addEventListener("click", () => this._close());
     actions.appendChild(close);
-    sheet.append(top, summary, file, actions);
+    const list = el("div");
+    sheet.append(top, summary, actions, list, file);
+    if (pick) {
+      const head = el("div", "pick");
+      head.appendChild(el("span", null, pick.text));
+      if (pick.libs.length > 1) {
+        for (const lib of [{ entry_id: "", name: "Tout" }, ...pick.libs]) {
+          const chip = el("button", "chip" + ((this._randomLib || "") === lib.entry_id ? " on" : ""), lib.name);
+          chip.addEventListener("click", () => {
+            this._randomLib = lib.entry_id;
+            this._random();
+          });
+          head.appendChild(chip);
+        }
+      }
+      sheet.prepend(head);
+      const again = el("button", "btn", "🎲 Un autre");
+      again.addEventListener("click", () => this._random());
+      actions.prepend(again);
+    }
 
     let detail;
     try {
@@ -597,15 +827,71 @@ class BibliothequeCard extends HTMLElement {
     summary.textContent = detail.summary || (detail.plex_key ? "" : "Ce titre n'est pas connu de Plex : pas de résumé.");
     file.textContent = detail.file || "";
 
-    if (detail.plex_key && this._config.player) {
+    const canPlay = !!(detail.plex_key && this._config.player);
+    const status = el("div", "status", "");
+    const kind = detail.media_type === "show" ? "tvshow" : "movie";
+    if (canPlay) {
       const state = this._hass.states[this._config.player];
       const name = (state && state.attributes.friendly_name) || this._config.player;
-      const play = el("button", "btn primary", "▶ Lire");
-      play.title = `Lire sur ${name}`;
-      const status = el("div", "status", "");
-      play.addEventListener("click", () => this._play(detail, play, status));
-      actions.prepend(play);
+      const add = (label, target, primary) => {
+        const button = el("button", primary ? "btn primary" : "btn", label);
+        button.title = `Lire sur ${name}`;
+        button.addEventListener("click", () => this._play(target, button, status));
+        return button;
+      };
+      const buttons = [];
+      if (detail.resume) {
+        buttons.push(add(`▶ Reprendre ${detail.resume.label} · ${remaining(detail.resume.left)}`, { key: detail.resume.key, type: "episode", resume: true }, true));
+      } else if (detail.progress) {
+        buttons.push(add(`▶ Reprendre · ${remaining(detail.left)}`, { key: detail.plex_key, type: kind, resume: true }, true));
+        buttons.push(add("Depuis le début", { key: detail.plex_key, type: kind }));
+      }
+      if (detail.next) buttons.push(add(`${detail.resume ? "Épisode suivant" : "▶ Suite :"} ${detail.next.label}`, { key: detail.next.key, type: "episode" }, !detail.resume));
+      if (!buttons.length) buttons.push(add("▶ Lire", { key: detail.plex_key, type: kind }, true));
+      actions.prepend(...buttons);
       actions.appendChild(status);
+    }
+
+    const episodes = detail.episode_list || [];
+    if (episodes.length) {
+      const seasons = [...new Set(episodes.map((ep) => ep.s))];
+      const marked = (detail.resume || detail.next || {}).key;
+      const current = episodes.find((ep) => ep.key === marked);
+      let season = current ? current.s : seasons[0];
+      const draw = () => {
+        list.replaceChildren();
+        if (seasons.length > 1) {
+          const chips = el("div", "seasons");
+          for (const n of seasons) {
+            const done = episodes.filter((ep) => ep.s === n).every((ep) => ep.watched);
+            const chip = el("button", "chip" + (n === season ? " on" : ""), `${n ? "Saison " + n : "Hors-série"}${done ? " ✓" : ""}`);
+            chip.addEventListener("click", () => {
+              season = n;
+              draw();
+            });
+            chips.appendChild(chip);
+          }
+          list.appendChild(chips);
+        } else {
+          list.appendChild(el("div", "seasons"));
+        }
+        for (const ep of episodes.filter((e) => e.s === season)) {
+          const row = el("div", "ep" + (ep.key === marked ? " next" : "") + (canPlay ? " playable" : ""));
+          row.appendChild(el("span", "ok", ep.watched ? "✓" : ""));
+          row.appendChild(el("span", "num", String(ep.e)));
+          row.appendChild(el("span", "name", ep.title || ep.label));
+          const parts = [];
+          if (ep.minutes) parts.push(`${ep.minutes} min`);
+          if (ep.left) parts.push(remaining(ep.left));
+          row.appendChild(el("span", "dur", parts.join(" · ")));
+          if (canPlay) {
+            row.appendChild(el("span", "go", "▶"));
+            row.addEventListener("click", () => this._play({ key: ep.key, type: "episode", resume: !!ep.left }, null, status));
+          }
+          list.appendChild(row);
+        }
+      };
+      draw();
     }
   }
 
@@ -620,9 +906,11 @@ class BibliothequeCard extends HTMLElement {
   }
 
   /* Lance la lecture dans Plex ; ouvre d'abord l'application si elle est fermée. */
-  async _play(detail, button, status) {
+  async _play(target, button, status) {
     const { player, launcher, launcher_source: source, scan_button: scan } = this._config;
-    button.disabled = true;
+    if (this._playing) return;
+    this._playing = true;
+    if (button) button.disabled = true;
     try {
       if (!this._available(player)) {
         if (!launcher) throw new Error("Le lecteur Plex est fermé : ouvrez Plex sur l'appareil.");
@@ -634,19 +922,26 @@ class BibliothequeCard extends HTMLElement {
           await sleep(4000);
           if (scan) await this._hass.callService("button", "press", { entity_id: scan }).catch(() => {});
         }
-        if (!this._available(player)) throw new Error("Plex ne s'est pas ouvert sur l'appareil.");
+        if (!this._available(player)) {
+          throw new Error("Plex est ouvert, mais il ne se laisse pas piloter : dans l'appli Plex de l'appareil, activez « Annoncer comme lecteur », puis réessayez.");
+        }
       }
       status.textContent = "Lancement…";
-      await this._hass.callService("media_player", "play_media", {
-        entity_id: player,
-        media_content_type: detail.media_type === "show" ? "tvshow" : "movie",
-        media_content_id: String(detail.plex_key),
+      const send = (id) => this._hass.callService("media_player", "play_media", {
+        entity_id: player, media_content_type: target.type, media_content_id: id,
       });
+      if (target.resume) {
+        // Reprise là où la lecture s'était arrêtée ; à défaut, lecture simple.
+        await send(JSON.stringify({ plex_key: Number(target.key), resume: 1 })).catch(() => send(String(target.key)));
+      } else {
+        await send(String(target.key));
+      }
       status.textContent = "Lecture lancée.";
     } catch (err) {
       status.textContent = (err && err.message) || "Lecture impossible.";
     } finally {
-      button.disabled = false;
+      this._playing = false;
+      if (button) button.disabled = false;
     }
   }
 

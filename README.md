@@ -31,6 +31,9 @@ title: Bibliothèque   # facultatif
 library: Films        # facultatif : une seule bibliothèque ; vide = toutes, avec onglets
 sort: recent          # recent (ajout) | release (sortie) | title
 show_sort: true       # boutons « Derniers ajouts / Dernières sorties »
+show_resume: true     # rows : bande « Reprendre » (films et épisodes commencés)
+show_random: true     # bouton « Au hasard » (un titre non vu)
+show_player: true     # barre de lecture en bas : pause, ±30 s, stop, muet
 layout: grid          # grid | row (bande défilante) | rows (une bande par bibliothèque,
                       #   avec une recherche commune)
 fit_height: false     # rows : ajuste la taille des affiches à la hauteur de l'écran
@@ -105,4 +108,22 @@ Le contenu déjà présent lors du premier scan d'un dossier n'est pas annoncé.
 ```
 pip install pytest-homeassistant-custom-component Pillow
 pytest
+```
+
+## Résumé groupé des nouveautés
+
+En plus de `bibliotheque_nouveau_media` (un événement par titre), l'intégration
+envoie `bibliotheque_nouveautes` une fois par lot d'ajouts, après 90 secondes
+sans nouvel ajout. Ses données : `count`, `title`, `message`, `poster`,
+`libraries` et `items`. Une seule notification suffit donc :
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: bibliotheque_nouveautes
+actions:
+  - action: notify.mobile_app_mon_telephone
+    data:
+      title: "{{ trigger.event.data.title }}"
+      message: "{{ trigger.event.data.message }}"
 ```
