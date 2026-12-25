@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import BibliothequeConfigEntry
 from .entity import BibliothequeEntity
+from .scanner import display
 
 RECENT_COUNT = 10
 
@@ -65,7 +66,7 @@ class LatestSensor(BibliothequeEntity, SensorEntity):
         return {
             "annee": first.year,
             "ajoute_le": _iso(coordinator.added(first)),
-            "fichier": first.path,
+            "fichier": display(first.path),
             "entity_picture": coordinator.poster_url(first),
             "recents": [
                 {"titre": i.title, "annee": i.year, "ajoute_le": _iso(coordinator.added(i))}

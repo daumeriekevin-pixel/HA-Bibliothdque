@@ -34,7 +34,7 @@ from .const import (
     SIGNAL_UPDATED,
 )
 from .plex import PlexIndex, async_build_index, plex_server
-from .scanner import MediaItem, scan_library
+from .scanner import MediaItem, display, scan_library
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -186,7 +186,7 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
             "type": kind,
             "title": item.title,
             "year": item.year,
-            "path": item.path,
+            "path": display(item.path),
             "episodes": item.episodes,
             "poster": self.poster_url(item),
         }

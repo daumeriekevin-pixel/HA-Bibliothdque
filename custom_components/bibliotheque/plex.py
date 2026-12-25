@@ -6,6 +6,7 @@ Réutilise la connexion de l'intégration Plex de Home Assistant : rien à saisi
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 import logging
 import os
 import re
@@ -76,7 +77,10 @@ async def _get_json(hass: HomeAssistant, server: PlexServer, path: str) -> dict[
         timeout=_TIMEOUT,
     ) as response:
         response.raise_for_status()
-        data = await response.json(content_type=None)
+        body = await response.read()
+    # Plex renvoie les noms de fichiers tels quels, même s'ils ne sont pas en
+    # UTF-8 : on les lit comme Linux les lit, pour pouvoir les comparer.
+    data = json.loads(body.decode("utf-8", "surrogateescape"))
     return data.get("MediaContainer") or {}
 
 
