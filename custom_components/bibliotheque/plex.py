@@ -104,6 +104,13 @@ def _text(value: Any) -> str | None:
     return display(value) if isinstance(value, str) and value else None
 
 
+def _date(value: Any) -> str | None:
+    """Date de sortie « AAAA-MM-JJ », si Plex la fournit sous cette forme."""
+    if isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value[:10]):
+        return value[:10]
+    return None
+
+
 def _meta(raw: dict[str, Any], kind: str) -> dict[str, Any]:
     """Ce que l'on garde d'une fiche Plex (stocké, donc compact et sûr)."""
     if kind == "show":
@@ -119,6 +126,7 @@ def _meta(raw: dict[str, Any], kind: str) -> dict[str, Any]:
         "thumb": raw.get("thumb"),
         "title": _text(raw.get("title")),
         "year": raw.get("year"),
+        "released": _date(raw.get("originallyAvailableAt")),
         "summary": _text(raw.get("summary")),
         "minutes": round(duration / 60000) if isinstance(duration, (int, float)) else None,
         "rating": round(float(rating), 1) if isinstance(rating, (int, float)) else None,
