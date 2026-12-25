@@ -73,3 +73,5 @@ def async_cancel_summary(hass: HomeAssistant) -> None:
     state = hass.data.pop(_KEY, None)
     if state and state["cancel"]:
         state["cancel"]()
+    if cancel := hass.data.pop(f"{DOMAIN}_refresh", {}).pop("cancel", None):
+        cancel()

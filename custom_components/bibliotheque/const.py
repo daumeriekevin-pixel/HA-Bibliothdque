@@ -1,7 +1,7 @@
 """Constantes de l'intégration Bibliothèque."""
 
 DOMAIN = "bibliotheque"
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 
 CONF_PATHS = "paths"
 CONF_KIND = "kind"
@@ -17,6 +17,7 @@ KINDS = [KIND_FILMS, KIND_SERIES]
 DEFAULT_SCAN_INTERVAL = 5  # minutes
 PLEX_REFRESH = 1800  # relecture de Plex (affiches, statut « vu »), en secondes
 PLEX_RETRY = 600  # nouvel essai après une erreur ou l'arrivée d'un nouveau titre
+PLEX_RESCAN = 45  # attente après « Actualiser », le temps que Plex analyse ses dossiers
 PLEX_SHARE = 600  # durée pendant laquelle les bibliothèques partagent une lecture
 POSTER_CACHE_DIR = ".bibliotheque_affiches"
 

@@ -457,3 +457,31 @@ async def test_resume_episodes_and_summary(hass, tmp_path, hass_ws_client, aiocl
     assert summary.data["message"].split("\n") == [
         "Films : Alien (1979), Heat (1995)", "Séries : Nord (1 nouvel épisode)",
     ]
+
+
+async def test_refresh_button(hass, tmp_path, hass_ws_client, aioclient_mock):
+    """« Actualiser » : Plex analyse, nos dossiers sont relus, puis les fiches Plex."""
+    from custom_components.bibliotheque.const import PLEX_RESCAN
+
+    _plex_entry(hass)
+    touch(tmp_path / "Dune (2021).mkv")
+    movies = []
+    _mock_plex(aioclient_mock, movies)
+    aioclient_mock.get(f"{PLEX}/library/sections/all/refresh", text="")
+    entry = (await _create(hass, tmp_path))["result"]
+    assert entry.runtime_data.as_dict()["plex"] == 0
+
+    touch(tmp_path / "Alien (1979).mkv")
+    movies.append({"ratingKey": "1", "title": "Dune", "year": 2021, "thumb": "/t/1"})
+    aioclient_mock.clear_requests()
+    _mock_plex(aioclient_mock, movies)
+    aioclient_mock.get(f"{PLEX}/library/sections/all/refresh", text="")
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "bibliotheque/refresh"})
+    assert (await client.receive_json())["result"] == {"plex": True, "wait": PLEX_RESCAN}
+    assert any(str(call[1]).endswith("/library/sections/all/refresh") for call in aioclient_mock.mock_calls)
+    assert hass.states.get("sensor.films_titles").state == "2"  # dossiers relus tout de suite
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=PLEX_RESCAN + 5))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.as_dict()["plex"] == 1  # fiche Plex relue après l'analyse
