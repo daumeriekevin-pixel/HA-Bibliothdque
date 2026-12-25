@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a library",
+        "description": "Choose the folder(s) that hold your videos. For a NAS, first mount the share in Settings → System → Storage: it then appears under /media/<name>.",
+        "data": {
+          "name": "Name",
+          "kind": "Type",
+          "scan_interval": "Scan interval",
+          "paths": "Folders"
+        },
+        "data_description": {
+          "kind": "Movies: each video file is a title. Series: each folder is a title.",
+          "paths": "Tick one or more folders; you can also type a path, e.g. /media/NAS/Movies."
+        }
+      }
+    },
+    "error": {
+      "path_not_found": "One of the folders cannot be found from Home Assistant.",
+      "no_path": "Choose at least one folder."
+    },
+    "abort": {
+      "already_configured": "These folders are already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "scan_interval": "Scan interval",
+          "paths": "Folders"
+        },
+        "data_description": {
+          "paths": "Tick one or more folders; you can also type a path, e.g. /media/NAS/Movies."
+        }
+      }
+    },
+    "error": {
+      "path_not_found": "One of the folders cannot be found from Home Assistant.",
+      "no_path": "Choose at least one folder."
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "films": "Movies",
+        "series": "Series"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "titres": {
+        "name": "Titles"
+      },
+      "dernier_ajout": {
+        "name": "Latest addition"
+      }
+    },
+    "button": {
+      "scanner": {
+        "name": "Scan now"
+      }
+    }
+  }
+}

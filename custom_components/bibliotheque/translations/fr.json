@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ajouter une bibliothèque",
+        "description": "Choisissez le ou les dossiers qui contiennent vos vidéos. Pour un NAS, montez d'abord le partage dans Paramètres → Système → Stockage : il apparaît alors sous /media/<nom>.",
+        "data": {
+          "name": "Nom",
+          "kind": "Type",
+          "scan_interval": "Intervalle de scan",
+          "paths": "Dossiers"
+        },
+        "data_description": {
+          "kind": "Films : chaque fichier vidéo est un titre. Séries : chaque dossier est un titre.",
+          "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films."
+        }
+      }
+    },
+    "error": {
+      "path_not_found": "Un des dossiers est introuvable depuis Home Assistant.",
+      "no_path": "Choisissez au moins un dossier."
+    },
+    "abort": {
+      "already_configured": "Ces dossiers sont déjà configurés."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "scan_interval": "Intervalle de scan",
+          "paths": "Dossiers"
+        },
+        "data_description": {
+          "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films."
+        }
+      }
+    },
+    "error": {
+      "path_not_found": "Un des dossiers est introuvable depuis Home Assistant.",
+      "no_path": "Choisissez au moins un dossier."
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "films": "Films",
+        "series": "Séries"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "titres": {
+        "name": "Titres"
+      },
+      "dernier_ajout": {
+        "name": "Dernier ajout"
+      }
+    },
+    "button": {
+      "scanner": {
+        "name": "Scanner maintenant"
+      }
+    }
+  }
+}
