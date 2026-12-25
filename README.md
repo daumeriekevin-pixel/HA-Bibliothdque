@@ -22,27 +22,47 @@ Ajoutez l'intégration plusieurs fois pour avoir plusieurs bibliothèques (Films
 
 ## Carte
 
+Onglets par bibliothèque, recherche, filtre « Non vus », et une fiche au toucher
+(résumé, durée, note, bouton « Lire »).
+
 ```yaml
 type: custom:bibliotheque-card
-title: Films
-library: Films        # facultatif : nom d'une bibliothèque, vide = toutes
+title: Bibliothèque   # facultatif
+library: Films        # facultatif : une seule bibliothèque ; vide = toutes, avec onglets
 sort: recent          # recent | title
 max: 60               # facultatif
 poster_width: 130     # largeur minimale d'une affiche, en px
 new_days: 7           # durée du badge « Nouveau » (0 = jamais)
 show_titles: true
+show_tabs: true
+show_search: true
+# Bouton « Lire » (titres connus de Plex) :
+player: media_player.plex_tv            # lecteur de l'intégration Plex
+launcher: media_player.firetv           # facultatif : appareil à allumer si Plex est fermé
+launcher_source: com.plexapp.android    # application à y ouvrir
+scan_button: button.plex_scan_clients   # facultatif : bouton Plex « Scanner les clients »
 ```
+
+## Plex
+
+Si l'intégration Plex est configurée dans Home Assistant, sa connexion est réutilisée
+(rien à saisir). Chaque titre est associé à sa fiche Plex par nom de fichier, puis par titre
+et année ; les séries par nom de dossier. Plex fournit l'affiche, le résumé, la durée, la note
+et le statut « vu », relus toutes les 30 minutes. L'option se désactive dans **Configurer**.
+
+## Dossiers à ignorer
+
+Dans **Configurer**, « Dossiers ou fichiers à ignorer » accepte des noms (sans tenir compte
+des majuscules) et le joker `*`, par exemple `*Bumpers` ou `Trivia`.
 
 ## Jaquettes
 
 Deux sources, dans cet ordre :
 
 1. **Les images à côté des vidéos** (tableau ci-dessous).
-2. **Plex**, pour les titres sans image locale : si l'intégration Plex est configurée dans
-   Home Assistant, sa connexion est réutilisée (rien à saisir). Les titres sont associés par
-   nom de fichier, puis par titre et année. Chaque affiche est téléchargée une seule fois,
-   en petit format, dans `/config/.bibliotheque_affiches`, et reste affichée si Plex est arrêté.
-   L'option « Affiches depuis Plex » se désactive dans **Configurer**.
+2. **Plex**, pour les titres sans image locale. Chaque affiche est téléchargée une seule
+   fois, en petit format, dans `/config/.bibliotheque_affiches`, et reste affichée si Plex
+   est arrêté.
 
 Images locales reconnues :
 
@@ -68,6 +88,9 @@ actions:
     data:
       message: "Nouveau dans {{ trigger.event.data.library }} : {{ trigger.event.data.title }}"
 ```
+
+`poster` est une adresse relative, utilisable comme image d'une notification de l'application
+mobile ; elle est vide si Plex ne connaît pas encore le fichier.
 
 Le contenu déjà présent lors du premier scan d'un dossier n'est pas annoncé. Si le NAS est
 éteint, les capteurs passent « indisponible » et rien n'est annoncé à son retour.

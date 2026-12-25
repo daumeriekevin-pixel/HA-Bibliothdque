@@ -39,6 +39,7 @@ def _payload(hass: HomeAssistant) -> dict[str, Any]:
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
+    websocket_api.async_register_command(hass, ws_details)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "bibliotheque/subscribe"})
@@ -57,6 +58,28 @@ def ws_subscribe(
     )
     connection.send_result(msg["id"])
     _send()
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "bibliotheque/details",
+        vol.Required("entry_id"): str,
+        vol.Required("item_id"): str,
+    }
+)
+@callback
+def ws_details(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Fiche d'un titre : résumé, durée, note, statut « vu »."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    item = None
+    if entry and entry.domain == DOMAIN and entry.state is ConfigEntryState.LOADED:
+        item = entry.runtime_data.get_item(msg["item_id"])
+    if item is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Titre introuvable")
+        return
+    connection.send_result(msg["id"], entry.runtime_data.details(item))
 
 
 def _thumbnail(source: str, mtime: float, key: str) -> str:

@@ -35,7 +35,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: BibliothequeConfigEntry) -> bool:
     coordinator = BibliothequeCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
 
     @callback
@@ -46,6 +45,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: BibliothequeConfigEntry)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.notify()
+    # Le premier scan (NAS, puis Plex) peut durer : il ne retarde pas le démarrage.
+    entry.async_create_background_task(
+        hass, coordinator.async_refresh(), f"{DOMAIN} premier scan {entry.title}"
+    )
     return True
 
 

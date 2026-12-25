@@ -19,6 +19,7 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_KIND,
+    CONF_EXCLUDE,
     CONF_PATHS,
     CONF_PLEX,
     CONF_SCAN_INTERVAL,
@@ -50,6 +51,18 @@ def _paths_selector(folders: list[str]) -> selector.SelectSelector:
             mode=selector.SelectSelectorMode.DROPDOWN,
         )
     )
+
+
+_EXCLUDE = selector.SelectSelector(
+    selector.SelectSelectorConfig(
+        options=[], multiple=True, custom_value=True,
+        mode=selector.SelectSelectorMode.DROPDOWN,
+    )
+)
+
+
+def _names(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(v.strip() for v in values if v.strip()))
 
 
 def _clean(paths: list[str]) -> list[str]:
@@ -89,6 +102,7 @@ class BibliothequeConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_PATHS: paths,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                         CONF_PLEX: user_input[CONF_PLEX],
+                        CONF_EXCLUDE: _names(user_input.get(CONF_EXCLUDE, [])),
                     },
                 )
         folders = await self.hass.async_add_executor_job(list_folders)
@@ -111,6 +125,7 @@ class BibliothequeConfigFlow(ConfigFlow, domain=DOMAIN):
                     default=values.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
                 ): _INTERVAL,
                 vol.Required(CONF_PLEX, default=values.get(CONF_PLEX, True)): bool,
+                vol.Optional(CONF_EXCLUDE, default=values.get(CONF_EXCLUDE, [])): _EXCLUDE,
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -139,6 +154,7 @@ class BibliothequeOptionsFlow(OptionsFlow):
                         CONF_PATHS: paths,
                         CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                         CONF_PLEX: user_input[CONF_PLEX],
+                        CONF_EXCLUDE: _names(user_input.get(CONF_EXCLUDE, [])),
                     }
                 )
         current = list(options.get(CONF_PATHS, []))
@@ -160,6 +176,10 @@ class BibliothequeOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_PLEX, default=values.get(CONF_PLEX, options.get(CONF_PLEX, True))
                 ): bool,
+                vol.Optional(
+                    CONF_EXCLUDE,
+                    default=values.get(CONF_EXCLUDE, list(options.get(CONF_EXCLUDE, []))),
+                ): _EXCLUDE,
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
