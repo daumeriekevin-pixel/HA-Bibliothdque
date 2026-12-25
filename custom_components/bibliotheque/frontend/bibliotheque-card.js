@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.3.1";
+const CARD_VERSION = "0.4.0";
 
 const STYLE = `
   :host { display: block; }
@@ -54,6 +54,14 @@ const STYLE = `
   .caption .year { color: var(--secondary-text-color); }
   .empty { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); }
   .more { display: block; margin: 14px auto 2px; }
+  /* Présentation « rows » : une bande par bibliothèque. */
+  .section + .section { margin-top: 14px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between;
+    gap: 8px; padding: 0 4px 8px; }
+  .section-title { font-size: 18px; font-weight: 500; color: var(--primary-text-color); }
+  .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin: 0 2px 12px; padding: 8px 12px; border-radius: 10px; font-size: 13.5px;
+    background: var(--secondary-background-color); color: var(--primary-text-color); }
   .overlay { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.72);
     display: flex; align-items: center; justify-content: center; padding: 16px; }
   .sheet { background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
@@ -140,11 +148,13 @@ class BibliothequeCard extends HTMLElement {
               options: [
                 { value: "grid", label: "Grille" },
                 { value: "row", label: "Bande horizontale défilante" },
+                { value: "rows", label: "Une bande par bibliothèque, recherche commune" },
               ],
             },
           },
         },
         { name: "max", selector: { number: { min: 1, max: 5000, mode: "box" } } },
+        { name: "fit_height", selector: { boolean: {} } },
         { name: "poster_width", selector: { number: { min: 70, max: 300, mode: "box", unit_of_measurement: "px" } } },
         { name: "new_days", selector: { number: { min: 0, max: 365, mode: "box", unit_of_measurement: "j" } } },
         { name: "show_titles", selector: { boolean: {} } },
@@ -162,6 +172,7 @@ class BibliothequeCard extends HTMLElement {
           library: "Bibliothèque (vide = toutes, avec onglets)",
           sort: "Tri",
           layout: "Présentation",
+          fit_height: "Bandes : ajuster la taille pour remplir la hauteur de l'écran",
           show_unseen: "Afficher le bouton « Non vus »",
           max: "Nombre maximum d'affiches",
           poster_width: "Largeur minimale d'une affiche",
@@ -194,9 +205,18 @@ class BibliothequeCard extends HTMLElement {
 
   connectedCallback() {
     this._subscribe();
+    if (!this._onResize) {
+      this._onResize = () => {
+        if (this._config.fit_height && this._config.layout === "rows") this._renderGrid();
+      };
+    }
+    window.addEventListener("resize", this._onResize);
+    // La position de la carte n'est connue qu'une fois la page mise en place.
+    requestAnimationFrame(() => this._onResize());
   }
 
   disconnectedCallback() {
+    window.removeEventListener("resize", this._onResize);
     if (this._unsub) {
       this._unsub.then((unsub) => unsub()).catch(() => {});
       this._unsub = null;
@@ -208,6 +228,7 @@ class BibliothequeCard extends HTMLElement {
     this._unsub = this._hass.connection.subscribeMessage(
       (data) => {
         this._libraries = data.libraries || [];
+        this._server = data.version;
         this._error = null;
         this._refresh();
       },
@@ -281,7 +302,13 @@ class BibliothequeCard extends HTMLElement {
     this._toolbar.append(this._tabsEl, this._searchEl, this._unseenEl);
 
     this._body = el("div");
-    card.append(this._header, this._toolbar, this._body);
+    this._banner = el("div", "banner");
+    this._banner.style.display = "none";
+    this._banner.appendChild(el("span", null, "La carte a été mise à jour."));
+    const reload = el("button", "btn primary", "Recharger");
+    reload.addEventListener("click", () => window.location.reload());
+    this._banner.appendChild(reload);
+    card.append(this._banner, this._header, this._toolbar, this._body);
     this._card = card;
     this._refresh();
   }
@@ -295,7 +322,10 @@ class BibliothequeCard extends HTMLElement {
     this._toolbar.style.display = ready ? "" : "none";
 
     this._tabsEl.replaceChildren();
-    const tabs = this._config.show_tabs && libs.length > 1;
+    // L'appli garde parfois l'ancienne carte en mémoire après une mise à jour.
+    this._banner.style.display = this._server && this._server !== CARD_VERSION ? "" : "none";
+    const rows = this._config.layout === "rows";
+    const tabs = !rows && this._config.show_tabs && libs.length > 1;
     this._tabsEl.style.display = tabs ? "" : "none";
     if (tabs) {
       const add = (id, label) => {
@@ -317,6 +347,7 @@ class BibliothequeCard extends HTMLElement {
     const shown = [tabs, this._config.show_search, known && this._config.show_unseen];
     if (ready && !shown.some(Boolean)) this._toolbar.style.display = "none";
     this._unseenEl.className = "chip" + (this._unseen ? " on" : "");
+    this._header.style.display = rows && !this._config.title ? "none" : "";
     this._renderGrid();
   }
 
@@ -324,70 +355,141 @@ class BibliothequeCard extends HTMLElement {
     this._body.replaceChildren(el("div", "empty", text));
   }
 
+  _cell(item) {
+    const newDays = Number(this._config.new_days) || 0;
+    const cell = el("div", "item");
+    cell.title = item.year ? `${item.title} (${item.year})` : item.title;
+    cell.addEventListener("click", () => this._open(item));
+    const poster = el("div", "poster");
+    poster.appendChild(this._picture(item));
+    if (newDays > 0 && item.added >= Date.now() / 1000 - newDays * 86400) poster.appendChild(el("div", "badge", "Nouveau"));
+    if (item.watched) {
+      const seen = el("div", "seen", "✓");
+      seen.title = "Vu";
+      poster.appendChild(seen);
+    }
+    if (item.episodes > 1) poster.appendChild(el("div", "episodes", `${item.episodes} ép.`));
+    cell.appendChild(poster);
+    if (this._config.show_titles && item.poster) {
+      const caption = el("div", "caption", item.title);
+      if (item.year) caption.appendChild(el("span", "year", ` (${item.year})`));
+      cell.appendChild(caption);
+    }
+    return cell;
+  }
+
+  /* Grille ou bande d'affiches, avec « afficher plus » au-delà de la limite. */
+  _strip(items, row, limit, onMore) {
+    const grid = el("div", row ? "grid row" : "grid");
+    grid.style.setProperty("--poster-width", `${this._posterWidth || Number(this._config.poster_width) || 130}px`);
+    for (const item of items.slice(0, limit)) grid.appendChild(this._cell(item));
+    let extra = null;
+    if (items.length > limit) {
+      const rest = items.length - limit;
+      const more = el("button", row ? "btn" : "btn more", row ? `+ ${rest}` : `Afficher plus (${rest} restants)`);
+      more.addEventListener("click", onMore);
+      if (row) {
+        const cell = el("div", "more-cell");
+        cell.appendChild(more);
+        grid.appendChild(cell);
+      } else {
+        extra = more;
+      }
+    }
+    return { grid, extra };
+  }
+
+  _empty(libs) {
+    if (libs.some((lib) => lib.ready === false)) return "Analyse des dossiers en cours…";
+    if (libs.some((lib) => lib.available === false)) return "Dossier inaccessible : le NAS est-il allumé ?";
+    return this._query || this._unseen ? "Aucun titre ne correspond." : "Aucun titre trouvé dans ce dossier.";
+  }
+
   _renderGrid() {
     const libs = this._shown();
-    this._header.style.display = this._config.title || this._libraries ? "" : "none";
+    if (this._config.layout !== "rows") this._header.style.display = this._config.title || this._libraries ? "" : "none";
     this._countEl.textContent = "";
     if (this._error) return this._message(this._error);
     if (!this._libraries) return this._message("Chargement…");
     if (!this._libraries.length)
       return this._message("Aucune bibliothèque configurée. Ajoutez l'intégration « Bibliothèque » dans Paramètres → Appareils et services.");
     if (!libs.length) return this._message(`Bibliothèque « ${this._config.library} » introuvable.`);
+    if (this._config.layout === "rows") return this._renderRows(libs);
 
     const items = this._items();
     this._countEl.textContent = `${items.length} titre${items.length > 1 ? "s" : ""}`;
-    if (!items.length) {
-      if (libs.some((lib) => lib.ready === false)) return this._message("Analyse des dossiers en cours…");
-      if (libs.some((lib) => lib.available === false)) return this._message("Dossier inaccessible : le NAS est-il allumé ?");
-      return this._message(this._query || this._unseen ? "Aucun titre ne correspond." : "Aucun titre trouvé dans ce dossier.");
-    }
+    if (!items.length) return this._message(this._empty(libs));
 
     const row = this._config.layout === "row";
     const previous = row && this._body.querySelector(".grid.row");
     const scroll = previous ? previous.scrollLeft : 0;
-    const grid = el("div", row ? "grid row" : "grid");
-    grid.style.setProperty("--poster-width", `${Number(this._config.poster_width) || 130}px`);
-    const newDays = Number(this._config.new_days) || 0;
-    const newLimit = Date.now() / 1000 - newDays * 86400;
-    for (const item of items.slice(0, this._limit)) {
-      const cell = el("div", "item");
-      cell.title = item.year ? `${item.title} (${item.year})` : item.title;
-      cell.addEventListener("click", () => this._open(item));
-      const poster = el("div", "poster");
-      poster.appendChild(this._picture(item));
-      if (newDays > 0 && item.added >= newLimit) poster.appendChild(el("div", "badge", "Nouveau"));
-      if (item.watched) {
-        const seen = el("div", "seen", "✓");
-        seen.title = "Vu";
-        poster.appendChild(seen);
-      }
-      if (item.episodes > 1) poster.appendChild(el("div", "episodes", `${item.episodes} ép.`));
-      cell.appendChild(poster);
-      if (this._config.show_titles && item.poster) {
-        const caption = el("div", "caption", item.title);
-        if (item.year) caption.appendChild(el("span", "year", ` (${item.year})`));
-        cell.appendChild(caption);
-      }
-      grid.appendChild(cell);
-    }
+    const { grid, extra } = this._strip(items, row, this._limit, () => {
+      this._limit += PAGE;
+      this._renderGrid();
+    });
     this._body.replaceChildren(grid);
-    if (items.length > this._limit) {
-      const rest = items.length - this._limit;
-      const more = el("button", row ? "btn" : "btn more", row ? `+ ${rest}` : `Afficher plus (${rest} restants)`);
-      more.addEventListener("click", () => {
-        this._limit += PAGE;
-        this._renderGrid();
-      });
-      if (row) {
-        const cell = el("div", "more-cell");
-        cell.appendChild(more);
-        grid.appendChild(cell);
-      } else {
-        this._body.appendChild(more);
-      }
-    }
+    if (extra) this._body.appendChild(extra);
     // Une mise à jour (nouveau scan) ne doit pas ramener la bande au début.
     if (scroll) grid.scrollLeft = scroll;
+  }
+
+  /* Une bande par bibliothèque ; la recherche porte sur toutes à la fois. */
+  _renderRows(libs) {
+    const searching = !!this._query.trim() || this._unseen;
+    const scrolls = {};
+    for (const node of this._body.querySelectorAll(".section")) {
+      scrolls[node.dataset.key] = node.querySelector(".grid").scrollLeft;
+    }
+    this._fit(libs.length);
+    const sections = [];
+    const tab = this._tab;
+    for (const lib of libs) {
+      this._tab = lib.entry_id; // _items() filtre, trie et limite pour cette bibliothèque
+      const max = this._config.max;
+      if (searching) this._config.max = 0; // une recherche couvre toute la bibliothèque
+      const items = this._items();
+      this._config.max = max;
+      if (!items.length && (searching || lib.ready !== false)) continue;
+      const section = el("div", "section");
+      section.dataset.key = `${lib.entry_id}|${this._query}|${this._unseen}`;
+      const head = el("div", "section-head");
+      head.appendChild(el("div", "section-title", lib.name));
+      head.appendChild(el("div", "count", items.length ? `${items.length} titre${items.length > 1 ? "s" : ""}` : ""));
+      section.appendChild(head);
+      if (!items.length) {
+        section.appendChild(el("div", "empty", this._empty([lib])));
+      } else {
+        const limits = (this._limits = this._limits || {});
+        const { grid } = this._strip(items, true, limits[lib.entry_id] || PAGE, () => {
+          limits[lib.entry_id] = (limits[lib.entry_id] || PAGE) + PAGE;
+          this._renderGrid();
+        });
+        section.appendChild(grid);
+      }
+      sections.push(section);
+    }
+    this._tab = tab;
+    if (!sections.length) return this._message(this._empty(libs));
+    this._body.replaceChildren(...sections);
+    for (const node of sections) {
+      const left = scrolls[node.dataset.key];
+      if (left) node.querySelector(".grid").scrollLeft = left;
+    }
+  }
+
+  /* Taille des affiches pour que toutes les bandes tiennent dans la hauteur de l'écran. */
+  _fit(count) {
+    this._posterWidth = 0;
+    if (!this._config.fit_height || !count || !this.isConnected) return;
+    const top = this.getBoundingClientRect().top;
+    if (top >= 0) this._top = top; // mesuré page non défilée, puis conservé
+    if (this._top === undefined) return;
+    const used = (node) => (node && node.style.display !== "none" ? node.offsetHeight : 0);
+    const chrome = 24 + used(this._banner) + used(this._header) + used(this._toolbar);
+    const perSection = (window.innerHeight - this._top - chrome - 8 - 14 * (count - 1)) / count;
+    // Par bande : son titre, la légende sous l'affiche et la barre de défilement.
+    const height = perSection - 34 - (this._config.show_titles ? 24 : 0) - 10;
+    this._posterWidth = Math.round(Math.max(90, Math.min(420, height)) * (2 / 3));
   }
 
   _picture(item) {

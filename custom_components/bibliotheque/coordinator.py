@@ -226,19 +226,38 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
             "available": self.last_update_success,
             "ready": self.last_scan is not None or not self.last_update_success,
             "plex": sum(1 for item in self.data or [] if self.plex_meta(item)),
-            "items": [
-                {
-                    "id": item.id,
-                    "title": item.title,
-                    "year": item.year,
-                    "added": self.added(item),
-                    "episodes": item.episodes,
-                    "poster": self.poster_url(item),
-                    **self._flags(item),
-                }
-                for item in self.sorted_items()
-            ],
+            "items": self._card_items(),
         }
+
+    def _card_items(self) -> list[dict[str, Any]]:
+        """Titres pour la carte, du plus récent au plus ancien.
+
+        Une série rangée en plusieurs dossiers (un par saison ou par épisode)
+        n'apparaît qu'une fois : ses dossiers partagent la même fiche Plex.
+        """
+        result: list[dict[str, Any]] = []
+        shows: dict[str, dict[str, Any]] = {}
+        for item in self.sorted_items():
+            meta = self.plex_meta(item)
+            key = meta.get("key") if meta and self.kind == KIND_SERIES else None
+            if key and key in shows:
+                shows[key]["episodes"] = (shows[key]["episodes"] or 0) + (item.episodes or 0)
+                continue
+            entry = {
+                "id": item.id,
+                "title": item.title,
+                "year": item.year,
+                "added": self.added(item),
+                "episodes": item.episodes,
+                "poster": self.poster_url(item),
+                **self._flags(item),
+            }
+            if key:
+                shows[key] = entry
+                # Le nom de dossier d'un épisode isolé n'est pas un titre de série.
+                entry["title"] = meta.get("title") or item.title
+            result.append(entry)
+        return result
 
     def _flags(self, item: MediaItem) -> dict[str, Any]:
         meta = self.plex_meta(item)
