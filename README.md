@@ -1,7 +1,7 @@
 # Bibliothèque pour Home Assistant
 
 Affiche vos films et séries dans Home Assistant en lisant directement les dossiers de votre NAS.
-Aucune API, aucun compte, aucun jeton : uniquement des fichiers.
+Aucun compte ni jeton à saisir : uniquement des fichiers, et votre Plex local pour les affiches.
 
 - **Mur de jaquettes** : une carte de tableau de bord, enregistrée automatiquement.
 - **Détection des nouveautés** : chaque nouveau film déclenche l'événement `bibliotheque_nouveau_media`.
@@ -35,7 +35,16 @@ show_titles: true
 
 ## Jaquettes
 
-L'intégration ne télécharge rien. Elle utilise les images déjà présentes à côté des vidéos :
+Deux sources, dans cet ordre :
+
+1. **Les images à côté des vidéos** (tableau ci-dessous).
+2. **Plex**, pour les titres sans image locale : si l'intégration Plex est configurée dans
+   Home Assistant, sa connexion est réutilisée (rien à saisir). Les titres sont associés par
+   nom de fichier, puis par titre et année. Chaque affiche est téléchargée une seule fois,
+   en petit format, dans `/config/.bibliotheque_affiches`, et reste affichée si Plex est arrêté.
+   L'option « Affiches depuis Plex » se désactive dans **Configurer**.
+
+Images locales reconnues :
 
 | Cas | Fichiers reconnus (`.jpg`, `.jpeg`, `.png`, `.webp`) |
 |---|---|
@@ -43,8 +52,7 @@ L'intégration ne télécharge rien. Elle utilise les images déjà présentes �
 | Film seul dans son dossier | aussi `poster.jpg`, `folder.jpg`, `cover.jpg`, `movie.jpg` |
 | Série | `poster.jpg`, `folder.jpg`, `cover.jpg` dans le dossier de la série |
 
-Sans image, la carte affiche une tuile colorée avec le titre. Un outil comme tinyMediaManager
-peut déposer les `poster.jpg` dans vos dossiers.
+Sans image ni correspondance dans Plex, la carte affiche une tuile colorée avec le titre.
 
 ## Automatisation
 

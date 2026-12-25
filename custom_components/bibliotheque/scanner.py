@@ -204,12 +204,20 @@ def scan_library(roots: list[str], kind: str = "films") -> list[MediaItem]:
     return items
 
 
-def list_folders(bases: tuple[str, ...] = ("/media", "/share"), depth: int = 3) -> list[str]:
-    """Dossiers proposés dans l'écran de configuration."""
+def list_folders(
+    bases: tuple[str, ...] = ("/media", "/share"), depth: int = 3, max_children: int = 12
+) -> list[str]:
+    """Dossiers proposés dans l'écran de configuration.
+
+    On ne descend pas dans un dossier qui a beaucoup de sous-dossiers : c'est
+    une bibliothèque (un dossier par film), pas un rangement.
+    """
     found: list[str] = []
 
     def walk(path: str, level: int) -> None:
         dirs, _ = _listdir(path)
+        if level > 1 and len(dirs) > max_children:
+            return
         for entry in sorted(dirs, key=lambda d: d.name.lower()):
             found.append(entry.path)
             if level < depth:
