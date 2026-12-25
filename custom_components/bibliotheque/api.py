@@ -17,8 +17,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import DOMAIN, POSTER_URL, SIGNAL_UPDATED, VERSION
-from .plex import async_download_poster, plex_server
+from homeassistant.helpers.event import async_call_later
+
+from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_UPDATED, VERSION
+from .plex import async_download_poster, async_refresh_libraries, plex_server
 
 _LOGGER = logging.getLogger(__name__)
 THUMB_SIZE = (400, 600)
@@ -40,6 +42,7 @@ def _payload(hass: HomeAssistant) -> dict[str, Any]:
 def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_details)
+    websocket_api.async_register_command(hass, ws_refresh)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "bibliotheque/subscribe"})
@@ -80,6 +83,36 @@ def ws_details(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Titre introuvable")
         return
     connection.send_result(msg["id"], entry.runtime_data.details(item))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "bibliotheque/refresh"})
+@websocket_api.async_response
+async def ws_refresh(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Bouton « Actualiser » : Plex analyse ses dossiers, puis tout est relu."""
+    plex = False
+    if (server := plex_server(hass)) is not None:
+        try:
+            await async_refresh_libraries(hass, server)
+            plex = True
+        except Exception as err:  # noqa: BLE001 - nos dossiers sont relus quand même
+            _LOGGER.warning("Actualisation de Plex impossible : %s", err)
+    for coordinator in _coordinators(hass):
+        await coordinator.async_refresh()
+
+    async def _reread(_now: Any) -> None:
+        state.pop("cancel", None)
+        for coordinator in _coordinators(hass):
+            await coordinator.async_reread_plex()
+
+    # Plex met un moment à analyser : ses fiches sont relues un peu plus tard.
+    state = hass.data.setdefault(f"{DOMAIN}_refresh", {})
+    if plex:
+        if cancel := state.pop("cancel", None):
+            cancel()
+        state["cancel"] = async_call_later(hass, PLEX_RESCAN, _reread)
+    connection.send_result(msg["id"], {"plex": plex, "wait": PLEX_RESCAN if plex else 0})
 
 
 def _thumbnail(source: str, mtime: float, key: str) -> str:

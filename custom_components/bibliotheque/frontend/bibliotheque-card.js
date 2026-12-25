@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.5.0";
+const CARD_VERSION = "0.5.1";
 
 const STYLE = `
   :host { display: block; }
@@ -209,6 +209,7 @@ class BibliothequeCard extends HTMLElement {
         { name: "show_resume", selector: { boolean: {} } },
         { name: "show_random", selector: { boolean: {} } },
         { name: "show_player", selector: { boolean: {} } },
+        { name: "show_refresh", selector: { boolean: {} } },
         { name: "player", selector: { entity: { domain: "media_player", integration: "plex" } } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "launcher_source", selector: { text: {} } },
@@ -225,6 +226,7 @@ class BibliothequeCard extends HTMLElement {
           show_sort: "Afficher le choix du tri (ajout / sortie)",
           show_resume: "Bandes : afficher la bande « Reprendre »",
           show_random: "Afficher le bouton « Au hasard »",
+          show_refresh: "Afficher le bouton « Actualiser » (Plex et dossiers)",
           show_player: "Afficher la barre de lecture (pause, stop, muet)",
           max: "Nombre maximum d'affiches",
           poster_width: "Largeur minimale d'une affiche",
@@ -244,7 +246,7 @@ class BibliothequeCard extends HTMLElement {
     this._config = {
       sort: "recent", layout: "grid", show_titles: true, show_tabs: true,
       show_search: true, show_unseen: true, show_sort: true,
-      show_resume: true, show_random: true, show_player: true,
+      show_resume: true, show_random: true, show_player: true, show_refresh: true,
       new_days: 7, poster_width: 130, launcher_source: "com.plexapp.android", ...config,
     };
     // Le tri choisi sur l'écran est retenu par appareil.
@@ -381,7 +383,10 @@ class BibliothequeCard extends HTMLElement {
     }
     this._randomEl = el("button", "chip", "🎲 Au hasard");
     this._randomEl.addEventListener("click", () => this._random());
-    this._toolbar.append(this._tabsEl, this._searchEl, this._sortEl, this._unseenEl, this._randomEl);
+    this._refreshEl = el("button", "chip", "⟳ Actualiser");
+    this._refreshEl.title = "Plex analyse ses dossiers, puis la bibliothèque est relue";
+    this._refreshEl.addEventListener("click", () => this._reload());
+    this._toolbar.append(this._tabsEl, this._searchEl, this._sortEl, this._unseenEl, this._randomEl, this._refreshEl);
 
     this._body = el("div");
     this._banner = el("div", "banner");
@@ -432,6 +437,7 @@ class BibliothequeCard extends HTMLElement {
     this._sortEl.style.display = this._config.show_sort ? "" : "none";
     for (const chip of this._sortEl.children) chip.className = "chip" + (chip.dataset.sort === this._sort ? " on" : "");
     this._randomEl.style.display = this._config.show_random ? "" : "none";
+    this._refreshEl.style.display = this._config.show_refresh ? "" : "none";
     const shown = [tabs, this._config.show_search, this._config.show_sort, known && this._config.show_unseen, this._config.show_random];
     if (ready && !shown.some(Boolean)) this._toolbar.style.display = "none";
     this._unseenEl.className = "chip" + (this._unseen ? " on" : "");
@@ -579,9 +585,45 @@ class BibliothequeCard extends HTMLElement {
     this._tab = tab;
     if (!sections.length) return this._message(this._empty(libs));
     this._body.replaceChildren(...sections);
+    this._shrink(sections.length);
     for (const node of sections) {
       const left = scrolls[node.dataset.key];
       if (left) node.querySelector(".grid").scrollLeft = left;
+    }
+  }
+
+  /* Bouton « Actualiser » : Plex analyse ses dossiers, puis tout est relu. */
+  async _reload() {
+    if (this._reloading) return;
+    this._reloading = true;
+    const chip = this._refreshEl;
+    chip.disabled = true;
+    chip.textContent = "⟳ Actualisation…";
+    let wait = 0;
+    try {
+      const result = await this._hass.callWS({ type: "bibliotheque/refresh" });
+      wait = result.wait || 0;
+      // Les fiches et affiches de Plex arrivent un peu après ses propres analyses.
+      if (wait) chip.textContent = "⟳ Plex analyse…";
+      await sleep(wait * 1000 + 3000);
+      chip.textContent = "✓ À jour";
+    } catch (err) {
+      chip.textContent = "Actualisation impossible";
+    }
+    await sleep(2500);
+    chip.textContent = "⟳ Actualiser";
+    chip.disabled = false;
+    this._reloading = false;
+  }
+
+  /* La place réellement prise dépend du tableau de bord : on réduit s'il faut défiler. */
+  _shrink(count) {
+    if (!this._config.fit_height || !this._posterWidth || this._top === undefined) return;
+    for (let pass = 0; pass < 4; pass++) {
+      const over = this._top + this.offsetHeight + 12 - window.innerHeight;
+      if (over <= 0 || this._posterWidth <= 100) break;
+      this._posterWidth = Math.max(100, Math.floor(this._posterWidth - (over / count) * (2 / 3)) - 1);
+      for (const grid of this._body.querySelectorAll(".grid")) grid.style.setProperty("--poster-width", `${this._posterWidth}px`);
     }
   }
 
@@ -729,7 +771,8 @@ class BibliothequeCard extends HTMLElement {
     const perSection = (window.innerHeight - this._top - chrome - 8 - 14 * (count - 1)) / count;
     // Par bande : son titre, la légende sous l'affiche et la barre de défilement.
     const height = perSection - 34 - (this._config.show_titles ? 24 : 0) - 10;
-    this._posterWidth = Math.round(Math.max(90, Math.min(420, height)) * (2 / 3));
+    // En dessous de 100 px les affiches sont illisibles : mieux vaut alors défiler.
+    this._posterWidth = Math.max(100, Math.round(Math.min(420, height) * (2 / 3)));
   }
 
   _picture(item) {

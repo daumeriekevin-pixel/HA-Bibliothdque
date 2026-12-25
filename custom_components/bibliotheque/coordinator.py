@@ -185,6 +185,12 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
         self._plex = found
         return True
 
+    async def async_reread_plex(self) -> None:
+        """Nouveau scan des dossiers, avec relecture immédiate de Plex."""
+        self._plex_next = 0
+        self.hass.data.get(f"{DOMAIN}_plex", {})["at"] = 0.0
+        await self.async_refresh()
+
     def plex_meta(self, item: MediaItem) -> dict[str, Any] | None:
         return self._plex.get(item.id) if self.use_plex else None
 

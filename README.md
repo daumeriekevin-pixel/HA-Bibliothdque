@@ -33,6 +33,7 @@ sort: recent          # recent (ajout) | release (sortie) | title
 show_sort: true       # boutons « Derniers ajouts / Dernières sorties »
 show_resume: true     # rows : bande « Reprendre » (films et épisodes commencés)
 show_random: true     # bouton « Au hasard » (un titre non vu)
+show_refresh: true    # bouton « Actualiser » : Plex analyse ses dossiers, puis tout est relu
 show_player: true     # barre de lecture en bas : pause, ±30 s, stop, muet
 layout: grid          # grid | row (bande défilante) | rows (une bande par bibliothèque,
                       #   avec une recherche commune)

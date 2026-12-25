@@ -247,6 +247,17 @@ async def async_get_index(
         return cache["index"]
 
 
+async def async_refresh_libraries(hass: HomeAssistant, server: PlexServer) -> None:
+    """Demande à Plex d'analyser les dossiers de toutes ses bibliothèques."""
+    session = async_get_clientsession(hass, verify_ssl=server.verify_ssl)
+    async with session.get(
+        f"{server.url}/library/sections/all/refresh",
+        headers={"X-Plex-Token": server.token},
+        timeout=_TIMEOUT,
+    ) as response:
+        response.raise_for_status()
+
+
 async def async_download_poster(
     hass: HomeAssistant, server: PlexServer, thumb: str, target: str
 ) -> bool:
