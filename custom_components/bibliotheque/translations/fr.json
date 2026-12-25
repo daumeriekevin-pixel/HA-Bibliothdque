@@ -9,12 +9,14 @@
           "kind": "Type",
           "scan_interval": "Intervalle de scan",
           "paths": "Dossiers",
-          "plex_posters": "Affiches depuis Plex"
+          "plex_posters": "Fiches et affiches depuis Plex",
+          "exclude": "Dossiers ou fichiers à ignorer"
         },
         "data_description": {
           "kind": "Films : chaque fichier vidéo est un titre. Séries : chaque dossier est un titre.",
           "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films.",
-          "plex_posters": "Si l'intégration Plex est configurée dans Home Assistant, les titres sans image dans leur dossier reçoivent l'affiche de Plex."
+          "plex_posters": "Si l'intégration Plex est configurée dans Home Assistant : affiche, résumé, durée, note et statut « vu » de chaque titre.",
+          "exclude": "Noms à écarter, sans tenir compte des majuscules. « * » remplace n'importe quel texte, par exemple « *Bumpers »."
         }
       }
     },
@@ -33,11 +35,13 @@
         "data": {
           "scan_interval": "Intervalle de scan",
           "paths": "Dossiers",
-          "plex_posters": "Affiches depuis Plex"
+          "plex_posters": "Fiches et affiches depuis Plex",
+          "exclude": "Dossiers ou fichiers à ignorer"
         },
         "data_description": {
           "paths": "Cochez un ou plusieurs dossiers ; vous pouvez aussi saisir un chemin, par exemple /media/NAS/Films.",
-          "plex_posters": "Si l'intégration Plex est configurée dans Home Assistant, les titres sans image dans leur dossier reçoivent l'affiche de Plex."
+          "plex_posters": "Si l'intégration Plex est configurée dans Home Assistant : affiche, résumé, durée, note et statut « vu » de chaque titre.",
+          "exclude": "Noms à écarter, sans tenir compte des majuscules. « * » remplace n'importe quel texte, par exemple « *Bumpers »."
         }
       }
     },

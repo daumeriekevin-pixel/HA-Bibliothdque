@@ -24,3 +24,8 @@ class BibliothequeEntity(CoordinatorEntity[BibliothequeCoordinator]):
             model=", ".join(coordinator.paths),
             entry_type=DeviceEntryType.SERVICE,
         )
+
+    @property
+    def available(self) -> bool:
+        # « Indisponible » tant que le premier scan n'est pas terminé.
+        return super().available and self.coordinator.last_scan is not None

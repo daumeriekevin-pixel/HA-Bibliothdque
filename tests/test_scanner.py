@@ -81,3 +81,11 @@ def test_list_folders(tmp_path):
     touch(tmp_path / "NAS" / "Films" / "x.mkv")
     found = [p[len(str(tmp_path)):] for p in list_folders((str(tmp_path),))]
     assert found == ["/Films", "/NAS", "/NAS/Films", "/NAS/Series", "/NAS/Series/Dark"]
+
+
+def test_exclude_patterns(tmp_path):
+    touch(tmp_path / "Ratings Bumpers" / "a.mkv")
+    touch(tmp_path / "Dune" / "Dune.mkv")
+    touch(tmp_path / "Extrait.mkv")
+    assert [i.title for i in scan_library([str(tmp_path)], exclude=["*BUMPERS", " extrait "])] == ["Dune"]
+    assert len(scan_library([str(tmp_path)], "series", ["dune"])) == 2

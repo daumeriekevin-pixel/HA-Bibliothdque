@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 import hashlib
 import os
 import re
@@ -83,6 +84,15 @@ def _skip_dir(name: str) -> bool:
     return name[0] in ".@#" or name.lower() in SKIP_DIRS
 
 
+def _excluded(name: str, exclude: tuple[str, ...]) -> bool:
+    """Nom (dossier ou fichier sans extension) écarté par l'utilisateur.
+
+    Sans tenir compte de la casse ; « * » et « ? » sont acceptés.
+    """
+    low = display(name).lower()
+    return any(fnmatchcase(low, pattern) for pattern in exclude)
+
+
 def _is_video(name: str) -> bool:
     stem, ext = os.path.splitext(name)
     if ext.lower() not in VIDEO_EXTENSIONS or name.startswith("."):
@@ -95,7 +105,9 @@ def _item_id(path: str) -> str:
     return hashlib.sha1(path.encode("utf-8", "surrogateescape")).hexdigest()[:16]
 
 
-def _listdir(path: str) -> tuple[list[os.DirEntry], list[os.DirEntry]]:
+def _listdir(
+    path: str, exclude: tuple[str, ...] = ()
+) -> tuple[list[os.DirEntry], list[os.DirEntry]]:
     """Retourne (dossiers, fichiers) d'un dossier ; vide s'il est illisible."""
     dirs: list[os.DirEntry] = []
     files: list[os.DirEntry] = []
@@ -104,10 +116,13 @@ def _listdir(path: str) -> tuple[list[os.DirEntry], list[os.DirEntry]]:
             for entry in entries:
                 try:
                     if entry.is_dir():
-                        if not _skip_dir(entry.name):
+                        if not _skip_dir(entry.name) and not _excluded(entry.name, exclude):
                             dirs.append(entry)
                     elif entry.is_file():
-                        files.append(entry)
+                        if not exclude or not _excluded(
+                            os.path.splitext(entry.name)[0], exclude
+                        ):
+                            files.append(entry)
                 except OSError:
                     continue
     except OSError:
@@ -138,8 +153,10 @@ def _mtime(entry: os.DirEntry) -> float:
         return 0
 
 
-def _scan_films(root: str, path: str, items: list[MediaItem]) -> None:
-    dirs, files = _listdir(path)
+def _scan_films(
+    root: str, path: str, items: list[MediaItem], exclude: tuple[str, ...]
+) -> None:
+    dirs, files = _listdir(path, exclude)
     videos = [f for f in files if _is_video(f.name)]
     for video in videos:
         stem = os.path.splitext(video.name)[0]
@@ -155,11 +172,11 @@ def _scan_films(root: str, path: str, items: list[MediaItem]) -> None:
             )
         )
     for sub in dirs:
-        _scan_films(root, sub.path, items)
+        _scan_films(root, sub.path, items, exclude)
 
 
-def _count_episodes(path: str) -> tuple[int, float]:
-    dirs, files = _listdir(path)
+def _count_episodes(path: str, exclude: tuple[str, ...]) -> tuple[int, float]:
+    dirs, files = _listdir(path, exclude)
     count = 0
     latest = 0.0
     for entry in files:
@@ -167,16 +184,16 @@ def _count_episodes(path: str) -> tuple[int, float]:
             count += 1
             latest = max(latest, _mtime(entry))
     for sub in dirs:
-        sub_count, sub_latest = _count_episodes(sub.path)
+        sub_count, sub_latest = _count_episodes(sub.path, exclude)
         count += sub_count
         latest = max(latest, sub_latest)
     return count, latest
 
 
-def _scan_series(root: str, items: list[MediaItem]) -> None:
-    dirs, files = _listdir(root)
+def _scan_series(root: str, items: list[MediaItem], exclude: tuple[str, ...]) -> None:
+    dirs, files = _listdir(root, exclude)
     for show in dirs:
-        episodes, latest = _count_episodes(show.path)
+        episodes, latest = _count_episodes(show.path, exclude)
         if not episodes:
             continue
         _, show_files = _listdir(show.path)
@@ -202,19 +219,22 @@ def _scan_series(root: str, items: list[MediaItem]) -> None:
             )
 
 
-def scan_library(roots: list[str], kind: str = "films") -> list[MediaItem]:
+def scan_library(
+    roots: list[str], kind: str = "films", exclude: list[str] | None = None
+) -> list[MediaItem]:
     """Parcourt les dossiers d'une bibliothèque.
 
     Lève FileNotFoundError si l'un des dossiers est absent (NAS déconnecté).
     """
     items: list[MediaItem] = []
+    patterns = tuple(p.strip().lower() for p in exclude or [] if p.strip())
     for root in dict.fromkeys(os.path.normpath(r) for r in roots):
         if not os.path.isdir(root):
             raise FileNotFoundError(root)
         if kind == "series":
-            _scan_series(root, items)
+            _scan_series(root, items, patterns)
         else:
-            _scan_films(root, root, items)
+            _scan_films(root, root, items, patterns)
     return items
 
 

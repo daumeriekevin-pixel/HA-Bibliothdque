@@ -5,6 +5,7 @@ Réutilise la connexion de l'intégration Plex de Home Assistant : rien à saisi
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 import json
 import logging
@@ -18,7 +19,8 @@ import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .scanner import MediaItem
+from .const import DOMAIN
+from .scanner import MediaItem, display
 
 _LOGGER = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=60)
@@ -35,21 +37,26 @@ class PlexServer:
 
 @dataclass(slots=True)
 class PlexIndex:
-    """Affiches de Plex, retrouvables par fichier, dossier ou titre."""
+    """Fiches de Plex, retrouvables par fichier, dossier ou titre."""
 
+    metas: dict[str, dict[str, Any]] = field(default_factory=dict)
     by_file: dict[str, str] = field(default_factory=dict)
     by_dir: dict[str, str] = field(default_factory=dict)
     by_title: dict[tuple[str, int | None], str] = field(default_factory=dict)
 
-    def find(self, item: MediaItem, series: bool) -> str | None:
+    def find(self, item: MediaItem, series: bool) -> dict[str, Any] | None:
         name = os.path.basename(item.path).lower()
         title = normalize(item.title)
+        key = None
         if series or item.episodes:
-            if thumb := self.by_dir.get(name):
-                return thumb
-        if thumb := self.by_file.get(name):
-            return thumb
-        return self.by_title.get((title, item.year)) or self.by_title.get((title, None))
+            key = self.by_dir.get(name)
+        key = (
+            key
+            or self.by_file.get(name)
+            or self.by_title.get((title, item.year))
+            or self.by_title.get((title, None))
+        )
+        return self.metas.get(key) if key else None
 
 
 def normalize(title: str) -> str:
@@ -93,6 +100,37 @@ def _files(meta: dict[str, Any]) -> list[str]:
     ]
 
 
+def _text(value: Any) -> str | None:
+    return display(value) if isinstance(value, str) and value else None
+
+
+def _meta(raw: dict[str, Any], kind: str) -> dict[str, Any]:
+    """Ce que l'on garde d'une fiche Plex (stocké, donc compact et sûr)."""
+    if kind == "show":
+        total, seen = raw.get("leafCount"), raw.get("viewedLeafCount")
+        watched = bool(total) and seen is not None and seen >= total
+    else:
+        watched = bool(raw.get("viewCount"))
+    rating = raw.get("audienceRating") or raw.get("rating")
+    duration = raw.get("duration")
+    meta = {
+        "key": str(raw.get("ratingKey")),
+        "type": kind,
+        "thumb": raw.get("thumb"),
+        "title": _text(raw.get("title")),
+        "year": raw.get("year"),
+        "summary": _text(raw.get("summary")),
+        "minutes": round(duration / 60000) if isinstance(duration, (int, float)) else None,
+        "rating": round(float(rating), 1) if isinstance(rating, (int, float)) else None,
+        "certificate": _text(raw.get("contentRating")),
+        "genres": [
+            display(g["tag"]) for g in raw.get("Genre") or [] if isinstance(g.get("tag"), str)
+        ][:4],
+        "watched": watched,
+    }
+    return {k: v for k, v in meta.items() if v not in (None, [], "")}
+
+
 async def async_build_index(hass: HomeAssistant, server: PlexServer) -> PlexIndex:
     """Lit toutes les bibliothèques films et séries du serveur."""
     index = PlexIndex()
@@ -101,27 +139,46 @@ async def async_build_index(hass: HomeAssistant, server: PlexServer) -> PlexInde
         key, kind = section.get("key"), section.get("type")
         if kind == "movie":
             container = await _get_json(hass, server, f"/library/sections/{key}/all?type=1")
-            for meta in container.get("Metadata") or []:
-                if not (thumb := meta.get("thumb")):
+            for raw in container.get("Metadata") or []:
+                if raw.get("ratingKey") is None:
                     continue
-                for file in _files(meta):
-                    index.by_file.setdefault(os.path.basename(file).lower(), thumb)
-                title = normalize(meta.get("title") or "")
-                index.by_title.setdefault((title, meta.get("year")), thumb)
-                index.by_title.setdefault((title, None), thumb)
+                meta = _meta(raw, "movie")
+                index.metas[meta["key"]] = meta
+                for file in _files(raw):
+                    index.by_file.setdefault(os.path.basename(file).lower(), meta["key"])
+                title = normalize(raw.get("title") or "")
+                index.by_title.setdefault((title, raw.get("year")), meta["key"])
+                index.by_title.setdefault((title, None), meta["key"])
         elif kind == "show":
-            container = await _get_json(hass, server, f"/library/sections/{key}/all?type=4")
-            for meta in container.get("Metadata") or []:
-                thumb = meta.get("grandparentThumb") or meta.get("parentThumb")
-                if not thumb:
+            container = await _get_json(hass, server, f"/library/sections/{key}/all?type=2")
+            for raw in container.get("Metadata") or []:
+                if raw.get("ratingKey") is None:
                     continue
-                for file in _files(meta):
+                meta = _meta(raw, "show")
+                index.metas[meta["key"]] = meta
+                index.by_title.setdefault((normalize(raw.get("title") or ""), None), meta["key"])
+            container = await _get_json(hass, server, f"/library/sections/{key}/all?type=4")
+            for raw in container.get("Metadata") or []:
+                show = str(raw.get("grandparentRatingKey"))
+                if show not in index.metas:
+                    continue
+                for file in _files(raw):
                     # Tous les dossiers parents : le dossier de la série en fait partie.
                     for part in file.replace("\\", "/").split("/")[1:-1]:
-                        index.by_dir.setdefault(part.lower(), thumb)
-                title = normalize(meta.get("grandparentTitle") or "")
-                index.by_title.setdefault((title, None), thumb)
+                        index.by_dir.setdefault(part.lower(), show)
     return index
+
+
+async def async_get_index(
+    hass: HomeAssistant, server: PlexServer, now: float, max_age: float
+) -> PlexIndex:
+    """Index partagé : les bibliothèques ne relisent pas Plex chacune de leur côté."""
+    cache = hass.data.setdefault(f"{DOMAIN}_plex", {"lock": asyncio.Lock(), "at": 0.0})
+    async with cache["lock"]:
+        if "index" not in cache or now - cache["at"] > max_age:
+            cache["index"] = await async_build_index(hass, server)
+            cache["at"] = now
+        return cache["index"]
 
 
 async def async_download_poster(
