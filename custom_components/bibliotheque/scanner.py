@@ -45,9 +45,23 @@ class MediaItem:
     episodes: int | None = None
 
 
+def display(text: str) -> str:
+    """Rend affichable un nom de fichier qui n'est pas en UTF-8.
+
+    Linux représente les octets invalides par des caractères « de substitution »
+    que Home Assistant ne peut ni enregistrer ni envoyer au navigateur. Ces noms
+    viennent presque toujours de Windows : on les relit en Windows-1252.
+    """
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return text.encode("utf-8", "surrogateescape").decode("cp1252", "replace")
+    return text
+
+
 def clean_title(name: str) -> tuple[str, int | None]:
     """Déduit (titre, année) depuis un nom de fichier ou de dossier."""
-    text = re.sub(r"[._]+", " ", name).strip()
+    text = re.sub(r"[._]+", " ", display(name)).strip()
     year: int | None = None
     cut = len(text)
     matches = list(_YEAR_RE.finditer(text))

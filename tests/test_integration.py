@@ -283,3 +283,38 @@ async def test_plex_down_does_not_break_scan(hass, tmp_path, aioclient_mock):
     aioclient_mock.get(f"{PLEX}/library/sections", status=500)
     await _create(hass, tmp_path)
     assert hass.states.get("sensor.films_titles").state == "1"
+
+
+async def test_non_utf8_names(hass, tmp_path, hass_ws_client, aioclient_mock):
+    """Noms de fichiers en Windows-1252 (« é » = 0xE9), comme sur un vieux NAS."""
+    import os
+
+    _plex_entry(hass)
+    folder = os.fsencode(str(tmp_path))
+    name = b"Irr\xe9ductible (2022).mkv"
+    with open(os.path.join(folder, name), "wb") as handle:
+        handle.write(b"x")
+    body = (
+        b'{"MediaContainer": {"Metadata": [{"title": "Autre", "thumb": "/library/metadata/5/thumb/1",'
+        b' "Media": [{"Part": [{"file": "/data/' + name + b'"}]}]}]}}'
+    )
+    aioclient_mock.get(
+        f"{PLEX}/library/sections",
+        json={"MediaContainer": {"Directory": [{"key": "1", "type": "movie"}]}},
+    )
+    aioclient_mock.get(f"{PLEX}/library/sections/1/all?type=1", content=body)
+    events = async_capture_events(hass, EVENT_NEW_MEDIA)
+    await _create(hass, tmp_path)
+
+    assert hass.states.get("sensor.films_latest_addition").state == "Irréductible"
+    assert hass.states.get("sensor.films_latest_addition").attributes["fichier"].endswith("Irréductible (2022).mkv")
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "bibliotheque/subscribe"})
+    await ws.receive_json()
+    item = (await ws.receive_json())["event"]["libraries"][0]["items"][0]
+    assert item["title"] == "Irréductible" and item["poster"]  # retrouvé dans Plex par nom de fichier
+
+    with open(os.path.join(folder, b"\xc9t\xe9.mkv"), "wb") as handle:
+        handle.write(b"x")
+    await _tick(hass)
+    assert events[0].data["title"] == "Été" and events[0].data["path"].endswith("Été.mkv")
