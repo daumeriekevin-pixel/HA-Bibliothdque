@@ -36,6 +36,7 @@ from .const import (
 )
 from .plex import async_get_index, plex_server
 from .scanner import MediaItem, display, scan_library
+from .summary import async_queue_summary
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -105,7 +106,7 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
 
         self.last_scan = now = time.time()
         known = self._known
-        events: list[tuple[MediaItem, str]] = []
+        events: list[tuple[MediaItem, str, int]] = []
         configured = {os.path.normpath(p) for p in self.paths}
         # Un dossier scanné pour la première fois est enregistré sans rien annoncer.
         fresh = configured - self._roots
@@ -121,11 +122,12 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
                 dirty = True
                 if not first_run:
                     kind = "serie" if self.kind == KIND_SERIES else "film"
-                    events.append((item, kind))
+                    events.append((item, kind, count))
             elif count > previous["n"]:
+                # (l'écart est lu avant la mise à jour, pour l'annonce)
+                events.append((item, "episode", count - previous["n"]))
                 known[item.id] = {"n": count, "seen": now, "root": item.root}
                 dirty = True
-                events.append((item, "episode"))
             elif count != previous["n"]:
                 previous["n"] = count
                 dirty = True
@@ -148,10 +150,13 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
                 {"known": known, "roots": sorted(configured), "plex": self._plex}
             )
 
-        for item, kind in events:
+        for item, kind, count in events:
             data = self._event(item, kind)
+            if kind == "episode":
+                data["new_episodes"] = count
             _LOGGER.debug("Nouveau média détecté : %s", data)
             self.hass.bus.async_fire(EVENT_NEW_MEDIA, data)
+            async_queue_summary(self.hass, data)
         return items
 
     async def _async_update_plex(
@@ -268,12 +273,25 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
 
     def _flags(self, item: MediaItem) -> dict[str, Any]:
         meta = self.plex_meta(item)
-        return {"watched": bool(meta.get("watched"))} if meta else {}
+        if not meta:
+            return {}
+        flags = {"watched": bool(meta.get("watched"))}
+        for key in ("progress", "left", "viewed", "unseen", "resume"):
+            if key in meta:
+                flags[key] = meta[key]
+        return flags
 
     def details(self, item: MediaItem) -> dict[str, Any]:
         """Fiche d'un titre, pour la carte."""
         meta = self.plex_meta(item) or {}
+        index = self.hass.data.get(f"{DOMAIN}_plex", {}).get("index")
+        episodes = index.episodes.get(meta.get("key"), []) if index and meta else []
         return {
+            "progress": meta.get("progress"),
+            "left": meta.get("left"),
+            "resume": meta.get("resume"),
+            "next": meta.get("next"),
+            "episode_list": episodes,
             "id": item.id,
             "library": self.config_entry.title,
             "title": item.title,

@@ -397,3 +397,63 @@ async def test_series_split_in_several_folders(hass, tmp_path, aioclient_mock):
     items = {i["title"]: i["episodes"] for i in entry.runtime_data.as_dict()["items"]}
     assert items == {"His Dark Materials": 3, "Dark": 1}
     assert hass.states.get("sensor.films_titles").state == "4"  # les capteurs comptent les dossiers
+
+
+async def test_resume_episodes_and_summary(hass, tmp_path, hass_ws_client, aioclient_mock):
+    """Lecture commencée, liste des épisodes et résumé groupé des nouveautés."""
+    from custom_components.bibliotheque.const import EVENT_SUMMARY, SUMMARY_DELAY
+
+    _plex_entry(hass)
+    films, series = tmp_path / "films", tmp_path / "series"
+    touch(films / "Dune (2021).mkv")
+    for n in (1, 2, 3):
+        touch(series / "Nord" / f"S01E0{n}.mkv")
+
+    def ep(n, **extra):
+        return {"ratingKey": str(70 + n), "grandparentRatingKey": "7", "parentIndex": 1, "index": n,
+                "title": f"Épisode {n}", "duration": 3000000,
+                "Media": [{"Part": [{"file": f"/media/Series/Nord/S01E0{n}.mkv"}]}], **extra}
+
+    _mock_plex(
+        aioclient_mock,
+        [{"ratingKey": "1", "title": "Dune", "year": 2021, "thumb": "/t/1", "duration": 6000000,
+          "viewOffset": 1500000, "lastViewedAt": 50, "Media": [{"Part": [{"file": "/x/Dune (2021).mkv"}]}]}],
+        episodes=[ep(3), ep(1, viewCount=1), ep(2, viewOffset=1800000, lastViewedAt=99)],
+        shows=[{"ratingKey": "7", "title": "Nord", "thumb": "/t/7", "leafCount": 3, "viewedLeafCount": 1}],
+    )
+    film = (await _create(hass, films))["result"]
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "Séries", "paths": [str(series)], "kind": "series", "scan_interval": 5},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    show = result["result"]
+
+    (dune,) = film.runtime_data.as_dict()["items"]
+    assert (dune["progress"], dune["left"], dune["viewed"]) == (0.25, 75, 50)
+    (nord,) = show.runtime_data.as_dict()["items"]
+    assert nord["unseen"] == 2
+    assert nord["resume"] == {"key": "72", "label": "S01E02", "progress": 0.6, "left": 20, "viewed": 99}
+
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "bibliotheque/details", "entry_id": show.entry_id, "item_id": nord["id"]})
+    detail = (await client.receive_json())["result"]
+    assert [e["label"] for e in detail["episode_list"]] == ["S01E01", "S01E02", "S01E03"]
+    assert [e["watched"] for e in detail["episode_list"]] == [True, False, False]
+    assert detail["next"] == {"key": "73", "label": "S01E03"} and detail["resume"]["key"] == "72"
+
+    # Deux films et un épisode arrivent : trois annonces, un seul résumé.
+    singles = async_capture_events(hass, EVENT_NEW_MEDIA)
+    summaries = async_capture_events(hass, EVENT_SUMMARY)
+    touch(films / "Alien (1979).mkv")
+    touch(films / "Heat (1995).mkv")
+    touch(series / "Nord" / "S01E04.mkv")
+    await _tick(hass)
+    assert len(singles) == 3 and not summaries
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=SUMMARY_DELAY + 400))
+    await hass.async_block_till_done()
+    (summary,) = summaries
+    assert summary.data["count"] == 3 and summary.data["title"] == "3 nouveautés sur le NAS"
+    assert summary.data["message"].split("\n") == [
+        "Films : Alien (1979), Heat (1995)", "Séries : Nord (1 nouvel épisode)",
+    ]

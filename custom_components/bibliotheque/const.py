@@ -1,7 +1,7 @@
 """Constantes de l'intégration Bibliothèque."""
 
 DOMAIN = "bibliotheque"
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 
 CONF_PATHS = "paths"
 CONF_KIND = "kind"
@@ -21,6 +21,8 @@ PLEX_SHARE = 600  # durée pendant laquelle les bibliothèques partagent une lec
 POSTER_CACHE_DIR = ".bibliotheque_affiches"
 
 EVENT_NEW_MEDIA = "bibliotheque_nouveau_media"
+EVENT_SUMMARY = "bibliotheque_nouveautes"  # un résumé par lot d'ajouts
+SUMMARY_DELAY = 90  # secondes sans nouvel ajout avant d'envoyer le résumé
 SIGNAL_UPDATED = "bibliotheque_updated"
 
 FRONTEND_URL = "/bibliotheque_static/bibliotheque-card.js"
