@@ -292,7 +292,7 @@ async def test_plex_series_and_failure(hass, tmp_path, aioclient_mock):
     coordinator = entry.runtime_data
     assert all(coordinator.poster_url(i) for i in coordinator.data) and len(coordinator.data) == 2
     flags = {i["title"]: i["watched"] for i in coordinator.as_dict()["items"]}
-    assert flags == {"Dark": True, "Loki - Saison 1": False}
+    assert flags == {"Dark": True, "Loki (2021)": False}
 
 
 async def test_plex_down_does_not_break_scan(hass, tmp_path, aioclient_mock):
@@ -375,3 +375,21 @@ async def test_old_store_and_new_film_poster(hass, tmp_path, hass_storage, aiocl
     touch(tmp_path / "B.mkv")
     await _tick(hass)
     assert events[0].data["title"] == "B" and events[0].data["poster"]
+
+
+async def test_series_split_in_several_folders(hass, tmp_path, aioclient_mock):
+    """Un dossier par épisode : la carte ne montre la série qu'une fois."""
+    _plex_entry(hass)
+    episodes = []
+    for n in (1, 2, 3):
+        folder = f"His Dark Materials S01E0{n} FRENCH 1080p"
+        touch(tmp_path / folder / f"e{n}.mkv")
+        episodes.append({"grandparentRatingKey": "7", "Media": [{"Part": [{"file": f"/media/Series/{folder}/e{n}.mkv"}]}]})
+    touch(tmp_path / "Dark" / "e1.mkv")
+    _mock_plex(aioclient_mock, [], episodes=episodes, shows=[
+        {"ratingKey": "7", "title": "His Dark Materials", "thumb": "/t/7", "leafCount": 8, "viewedLeafCount": 0},
+    ])
+    entry = (await _create(hass, tmp_path, kind="series"))["result"]
+    items = {i["title"]: i["episodes"] for i in entry.runtime_data.as_dict()["items"]}
+    assert items == {"His Dark Materials": 3, "Dark": 1}
+    assert hass.states.get("sensor.films_titles").state == "4"  # les capteurs comptent les dossiers

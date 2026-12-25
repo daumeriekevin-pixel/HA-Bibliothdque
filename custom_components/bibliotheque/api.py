@@ -17,7 +17,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import DOMAIN, POSTER_URL, SIGNAL_UPDATED
+from .const import DOMAIN, POSTER_URL, SIGNAL_UPDATED, VERSION
 from .plex import async_download_poster, plex_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ def _coordinators(hass: HomeAssistant) -> list[Any]:
 
 
 def _payload(hass: HomeAssistant) -> dict[str, Any]:
-    return {"libraries": [c.as_dict() for c in _coordinators(hass)]}
+    return {"version": VERSION, "libraries": [c.as_dict() for c in _coordinators(hass)]}
 
 
 @callback
