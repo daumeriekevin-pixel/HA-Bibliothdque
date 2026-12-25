@@ -1,0 +1,158 @@
+"""Configuration par l'interface : une bibliothèque = un ou plusieurs dossiers."""
+
+from __future__ import annotations
+
+import os
+import secrets
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import selector
+
+from .const import (
+    CONF_KIND,
+    CONF_PATHS,
+    CONF_SCAN_INTERVAL,
+    CONF_TOKEN,
+    DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    KIND_FILMS,
+    KINDS,
+)
+from .scanner import list_folders
+
+CONF_NAME = "name"
+
+_INTERVAL = selector.NumberSelector(
+    selector.NumberSelectorConfig(
+        min=1, max=1440, step=1, unit_of_measurement="min",
+        mode=selector.NumberSelectorMode.BOX,
+    )
+)
+
+
+def _paths_selector(folders: list[str]) -> selector.SelectSelector:
+    """Liste des dossiers trouvés, à cocher ; on peut aussi saisir un chemin."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=folders,
+            multiple=True,
+            custom_value=True,
+            mode=selector.SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _clean(paths: list[str]) -> list[str]:
+    return list(dict.fromkeys(os.path.normpath(p.strip()) for p in paths if p.strip()))
+
+
+async def _validate(hass: HomeAssistant, paths: list[str]) -> str | None:
+    if not paths:
+        return "no_path"
+    for path in paths:
+        if not await hass.async_add_executor_job(os.path.isdir, path):
+            return "path_not_found"
+    return None
+
+
+class BibliothequeConfigFlow(ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            paths = _clean(user_input[CONF_PATHS])
+            if error := await _validate(self.hass, paths):
+                errors[CONF_PATHS] = error
+            else:
+                await self.async_set_unique_id("|".join(sorted(paths)))
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(
+                    title=user_input[CONF_NAME].strip() or "Bibliothèque",
+                    data={
+                        CONF_KIND: user_input[CONF_KIND],
+                        CONF_TOKEN: secrets.token_urlsafe(24),
+                    },
+                    options={
+                        CONF_PATHS: paths,
+                        CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                    },
+                )
+        folders = await self.hass.async_add_executor_job(list_folders)
+        values = user_input or {}
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=values.get(CONF_NAME, "Films")): str,
+                vol.Required(
+                    CONF_PATHS, default=values.get(CONF_PATHS, [])
+                ): _paths_selector(folders),
+                vol.Required(CONF_KIND, default=values.get(CONF_KIND, KIND_FILMS)): (
+                    selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=KINDS, translation_key="kind"
+                        )
+                    )
+                ),
+                vol.Required(
+                    CONF_SCAN_INTERVAL,
+                    default=values.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+                ): _INTERVAL,
+            }
+        )
+        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return BibliothequeOptionsFlow()
+
+
+class BibliothequeOptionsFlow(OptionsFlow):
+    """Ajouter ou retirer des dossiers, changer l'intervalle."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        options = self.config_entry.options
+        if user_input is not None:
+            paths = _clean(user_input[CONF_PATHS])
+            if error := await _validate(self.hass, paths):
+                errors[CONF_PATHS] = error
+            else:
+                return self.async_create_entry(
+                    data={
+                        CONF_PATHS: paths,
+                        CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                    }
+                )
+        current = list(options.get(CONF_PATHS, []))
+        folders = await self.hass.async_add_executor_job(list_folders)
+        folders = list(dict.fromkeys(current + folders))
+        values = user_input or {}
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_PATHS, default=values.get(CONF_PATHS, current)
+                ): _paths_selector(folders),
+                vol.Required(
+                    CONF_SCAN_INTERVAL,
+                    default=values.get(
+                        CONF_SCAN_INTERVAL,
+                        options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+                    ),
+                ): _INTERVAL,
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
