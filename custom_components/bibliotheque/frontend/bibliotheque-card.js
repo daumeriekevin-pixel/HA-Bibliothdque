@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.5.1";
+const CARD_VERSION = "0.6.0";
 
 const STYLE = `
   :host { display: block; }
@@ -214,6 +214,7 @@ class BibliothequeCard extends HTMLElement {
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "launcher_source", selector: { text: {} } },
         { name: "scan_button", selector: { entity: { domain: "button", integration: "plex" } } },
+        { name: "sessions", selector: { entity: { domain: "sensor", integration: "plex" } } },
       ],
       computeLabel: (schema) =>
         ({
@@ -238,6 +239,7 @@ class BibliothequeCard extends HTMLElement {
           launcher: "Appareil à allumer si le lecteur Plex est fermé",
           launcher_source: "Application à ouvrir sur cet appareil",
           scan_button: "Bouton Plex « Scanner les clients »",
+          sessions: "Capteur du serveur Plex (titre en cours dans la barre de lecture)",
         })[schema.name],
     };
   }
@@ -293,6 +295,7 @@ class BibliothequeCard extends HTMLElement {
       (data) => {
         this._libraries = data.libraries || [];
         this._server = data.version;
+        this._plexServer = data.plex_server;
         this._error = null;
         this._refresh();
       },
@@ -674,6 +677,15 @@ class BibliothequeCard extends HTMLElement {
     return null;
   }
 
+  /* Titre en cours d'après le capteur du serveur Plex (un attribut par lecteur). */
+  _sessionTitle() {
+    const st = this._config.sessions && this._hass && this._hass.states[this._config.sessions];
+    if (!st) return "";
+    const skip = ["friendly_name", "unit_of_measurement", "icon", "restored", "supported_features"];
+    const key = Object.keys(st.attributes).find((name) => !skip.includes(name) && typeof st.attributes[name] === "string");
+    return key ? st.attributes[key] : "";
+  }
+
   _position(st) {
     const a = st.attributes;
     if (typeof a.media_position !== "number") return null;
@@ -693,7 +705,7 @@ class BibliothequeCard extends HTMLElement {
       this._tick = null;
     } else {
       const a = st.attributes;
-      const sig = [st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
+      const sig = [this._sessionTitle(), st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
       if (sig !== this._nowSig) {
         this._nowSig = sig;
         this._drawNow(st);
@@ -712,7 +724,7 @@ class BibliothequeCard extends HTMLElement {
     const a = st.attributes;
     const features = a.supported_features || 0;
     const name = a.friendly_name || st.entity_id;
-    const title = a.media_series_title && a.media_title ? `${a.media_series_title} · ${a.media_title}` : a.media_title || a.app_name || a.source || name;
+    const title = a.media_series_title && a.media_title ? `${a.media_series_title} · ${a.media_title}` : a.media_title || this._sessionTitle() || a.app_name || a.source || name;
     const what = el("div", "what");
     what.appendChild(el("div", "t1", title));
     this._nowSub = what.appendChild(el("div", "t2", name));
@@ -890,7 +902,12 @@ class BibliothequeCard extends HTMLElement {
         buttons.push(add("Depuis le début", { key: detail.plex_key, type: kind }));
       }
       if (detail.next) buttons.push(add(`${detail.resume ? "Épisode suivant" : "▶ Suite :"} ${detail.next.label}`, { key: detail.next.key, type: "episode" }, !detail.resume));
-      if (!buttons.length) buttons.push(add("▶ Lire", { key: detail.plex_key, type: kind }, true));
+      if (!buttons.length) {
+        // Une série se lance par son premier épisode non vu.
+        const list = detail.episode_list || [];
+        const first = kind === "tvshow" ? list.find((ep) => !ep.watched) || list[0] : null;
+        buttons.push(add(first ? `▶ Lire ${first.label}` : "▶ Lire", first ? { key: first.key, type: "episode" } : { key: detail.plex_key, type: kind }, true));
+      }
       actions.prepend(...buttons);
       actions.appendChild(status);
     }
@@ -955,6 +972,29 @@ class BibliothequeCard extends HTMLElement {
     this._playing = true;
     if (button) button.disabled = true;
     try {
+      // L'appli Plex récente ne se laisse plus piloter : on lui envoie un lien par l'appareil.
+      if (!this._available(player) && launcher && this._plexServer) {
+        const inPlex = () => {
+          const st = this._hass.states[launcher];
+          return !!st && !["off", "standby", "unavailable"].includes(st.state) && (!source || st.attributes.app_id === source || st.attributes.source === source);
+        };
+        if (!inPlex()) {
+          status.textContent = "Ouverture de Plex sur l'appareil…";
+          await this._hass.callService("media_player", "turn_on", { entity_id: launcher }).catch(() => {});
+          await sleep(1500);
+          if (source) await this._hass.callService("media_player", "select_source", { entity_id: launcher, source }).catch(() => {});
+          for (let i = 0; i < 15 && !inPlex(); i++) await sleep(2000);
+          if (!inPlex()) throw new Error("Plex ne s'est pas ouvert sur l'appareil.");
+          // Un lien reçu avant que Plex ait rejoint le serveur est refusé.
+          status.textContent = "Plex se connecte au serveur…";
+          await sleep(13000);
+        }
+        status.textContent = "Lancement…";
+        const action = target.type === "tvshow" ? "details_tv" : "play";
+        await this._hass.callWS({ type: "bibliotheque/play", entity_id: launcher, key: String(target.key), action });
+        status.textContent = action === "play" ? "Lecture lancée." : "Fiche ouverte sur l'appareil.";
+        return;
+      }
       if (!this._available(player)) {
         if (!launcher) throw new Error("Le lecteur Plex est fermé : ouvrez Plex sur l'appareil.");
         status.textContent = "Ouverture de Plex sur l'appareil…";
@@ -966,7 +1006,7 @@ class BibliothequeCard extends HTMLElement {
           if (scan) await this._hass.callService("button", "press", { entity_id: scan }).catch(() => {});
         }
         if (!this._available(player)) {
-          throw new Error("Plex est ouvert, mais il ne se laisse pas piloter : dans l'appli Plex de l'appareil, activez « Annoncer comme lecteur », puis réessayez.");
+          throw new Error("Plex est ouvert, mais il ne se laisse pas piloter depuis Home Assistant.");
         }
       }
       status.textContent = "Lancement…";
