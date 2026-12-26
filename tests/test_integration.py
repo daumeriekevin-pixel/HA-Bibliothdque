@@ -197,6 +197,7 @@ def _mock_plex(aioclient_mock, movies, episodes=(), shows=()):
     aioclient_mock.get(f"{PLEX}/library/sections/2/all?type=2", json={"MediaContainer": {"Metadata": list(shows)}})
     aioclient_mock.get(f"{PLEX}/library/sections/2/all?type=4", json={"MediaContainer": {"Metadata": list(episodes)}})
     aioclient_mock.get(f"{PLEX}/photo/:/transcode", content=b"\xff\xd8plex-image")
+    aioclient_mock.get(f"{PLEX}/identity", json={"MediaContainer": {"machineIdentifier": "abc123def456"}})
 
 
 def _plex_entry(hass):
@@ -485,3 +486,32 @@ async def test_refresh_button(hass, tmp_path, hass_ws_client, aioclient_mock):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=PLEX_RESCAN + 5))
     await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.runtime_data.as_dict()["plex"] == 1  # fiche Plex relue après l'analyse
+
+
+async def test_play_on_tv(hass, tmp_path, hass_ws_client, aioclient_mock):
+    """« Lire » envoie à l'appareil le lien que l'appli Plex comprend."""
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    _plex_entry(hass)
+    touch(tmp_path / "Dune (2021).mkv")
+    _mock_plex(aioclient_mock, [{"ratingKey": "1", "title": "Dune", "year": 2021}])
+    await _create(hass, tmp_path)
+    calls = async_mock_service(hass, "androidtv", "adb_command")
+    client = await hass_ws_client(hass)
+
+    await client.send_json({"id": 1, "type": "bibliotheque/subscribe"})
+    await client.receive_json()
+    assert (await client.receive_json())["event"]["plex_server"] == "abc123def456"
+
+    await client.send_json({"id": 2, "type": "bibliotheque/play", "entity_id": "media_player.tv", "key": "42"})
+    assert (await client.receive_json())["success"]
+    assert calls[0].data == {
+        "entity_id": "media_player.tv",
+        "command": "am start -a android.intent.action.VIEW -p com.plexapp.android -d "
+        "'plex://watch/video?uri=server%3A%2F%2Fabc123def456%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F42'",
+    }
+    await client.send_json({"id": 3, "type": "bibliotheque/play", "entity_id": "media_player.tv", "key": "7", "action": "details_tv"})
+    assert (await client.receive_json())["result"]["uri"] == "plex://libraries/abc123def456/unmatched/tv/%2Flibrary%2Fmetadata%2F7"
+    # Une clé qui n'est pas un nombre ne part jamais vers l'appareil.
+    await client.send_json({"id": 4, "type": "bibliotheque/play", "entity_id": "media_player.tv", "key": "1'; reboot; '"})
+    assert not (await client.receive_json())["success"] and len(calls) == 2

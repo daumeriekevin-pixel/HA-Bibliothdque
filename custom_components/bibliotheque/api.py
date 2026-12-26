@@ -5,8 +5,10 @@ from __future__ import annotations
 import hmac
 import logging
 import os
+import re
 import tempfile
 from typing import Any
+from urllib.parse import quote
 
 from aiohttp import web
 import voluptuous as vol
@@ -15,6 +17,7 @@ from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from homeassistant.helpers.event import async_call_later
@@ -35,7 +38,16 @@ def _coordinators(hass: HomeAssistant) -> list[Any]:
 
 
 def _payload(hass: HomeAssistant) -> dict[str, Any]:
-    return {"version": VERSION, "libraries": [c.as_dict() for c in _coordinators(hass)]}
+    return {
+        "version": VERSION,
+        "plex_server": _machine(hass),
+        "libraries": [c.as_dict() for c in _coordinators(hass)],
+    }
+
+
+def _machine(hass: HomeAssistant) -> str | None:
+    index = hass.data.get(f"{DOMAIN}_plex", {}).get("index")
+    return index.machine if index else None
 
 
 @callback
@@ -43,6 +55,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_details)
     websocket_api.async_register_command(hass, ws_refresh)
+    websocket_api.async_register_command(hass, ws_play)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "bibliotheque/subscribe"})
@@ -83,6 +96,52 @@ def ws_details(
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Titre introuvable")
         return
     connection.send_result(msg["id"], entry.runtime_data.details(item))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "bibliotheque/play",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("key"): vol.Match(r"^[0-9]{1,12}$"),
+        vol.Optional("action", default="play"): vol.In(["play", "details", "details_tv"]),
+    }
+)
+@websocket_api.async_response
+async def ws_play(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Ouvre un titre dans l'appli Plex d'un appareil Android TV / Fire TV.
+
+    L'appli récente ne se laisse plus piloter par le serveur : on lui envoie le
+    lien qu'elle utilise pour ses propres vignettes, par la commande ADB de
+    l'intégration « Android TV ».
+    """
+    machine = _machine(hass)
+    if not machine or not re.fullmatch(r"[0-9A-Za-z-]{8,64}", machine):
+        connection.send_error(msg["id"], "no_server", "Serveur Plex inconnu : actualisez la bibliothèque.")
+        return
+    path = quote(f"/library/metadata/{msg['key']}", safe="")
+    if msg["action"] == "play":
+        source = f"server://{machine}/com.plexapp.plugins.library/library/metadata/{msg['key']}"
+        uri = f"plex://watch/video?uri={quote(source, safe='')}"
+    else:
+        folder = "unmatched/tv" if msg["action"] == "details_tv" else "unmatched"
+        uri = f"plex://libraries/{machine}/{folder}/{path}"
+    try:
+        await hass.services.async_call(
+            "androidtv",
+            "adb_command",
+            {
+                "entity_id": msg["entity_id"],
+                "command": f"am start -a android.intent.action.VIEW -p com.plexapp.android -d '{uri}'",
+            },
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except Exception as err:  # noqa: BLE001 - le message va à la carte
+        connection.send_error(msg["id"], "adb_failed", f"Commande refusée par l'appareil : {err}")
+        return
+    connection.send_result(msg["id"], {"uri": uri})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "bibliotheque/refresh"})

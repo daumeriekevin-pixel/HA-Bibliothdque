@@ -45,6 +45,7 @@ class PlexIndex:
     by_title: dict[tuple[str, int | None], str] = field(default_factory=dict)
     # série -> épisodes dans l'ordre (non enregistrés : relus à chaque lecture de Plex)
     episodes: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    machine: str | None = None  # identifiant du serveur, pour les liens vers l'appli Plex
 
     def find(self, item: MediaItem, series: bool) -> dict[str, Any] | None:
         name = os.path.basename(item.path).lower()
@@ -196,6 +197,11 @@ def _meta(raw: dict[str, Any], kind: str) -> dict[str, Any]:
 async def async_build_index(hass: HomeAssistant, server: PlexServer) -> PlexIndex:
     """Lit toutes les bibliothèques films et séries du serveur."""
     index = PlexIndex()
+    try:
+        machine = (await _get_json(hass, server, "/identity")).get("machineIdentifier")
+        index.machine = machine if isinstance(machine, str) else None
+    except Exception as err:  # noqa: BLE001 - seul le lancement sur la télé en dépend
+        _LOGGER.debug("Identifiant du serveur Plex indisponible : %s", err)
     sections = (await _get_json(hass, server, "/library/sections")).get("Directory") or []
     for section in sections:
         key, kind = section.get("key"), section.get("type")
