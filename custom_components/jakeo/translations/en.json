@@ -25,7 +25,8 @@
       "no_path": "Choose at least one folder."
     },
     "abort": {
-      "already_configured": "These folders are already configured."
+      "already_configured": "These folders are already configured.",
+      "reprise_done": "Your libraries were carried over from the former integration: {names}."
     }
   },
   "options": {

@@ -6,19 +6,19 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import BibliothequeConfigEntry
-from .entity import BibliothequeEntity
+from .coordinator import JakeoConfigEntry
+from .entity import JakeoEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: BibliothequeConfigEntry,
+    entry: JakeoConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     async_add_entities([ScanButton(entry.runtime_data, "scanner")])
 
 
-class ScanButton(BibliothequeEntity, ButtonEntity):
+class ScanButton(JakeoEntity, ButtonEntity):
     _attr_icon = "mdi:folder-refresh"
 
     @property

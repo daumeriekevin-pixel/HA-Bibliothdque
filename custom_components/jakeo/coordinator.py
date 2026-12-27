@@ -37,22 +37,23 @@ from .const import (
 from .plex import async_get_index, plex_server
 from .scanner import MediaItem, display, scan_library
 from .summary import async_queue_summary
+from .reprise import CONF_REPRISE, async_take
 
 _LOGGER = logging.getLogger(__name__)
 
-type BibliothequeConfigEntry = ConfigEntry[BibliothequeCoordinator]
+type JakeoConfigEntry = ConfigEntry[JakeoCoordinator]
 
 
 def store_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}"
 
 
-class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
+class JakeoCoordinator(DataUpdateCoordinator[list[MediaItem]]):
     """Tient la liste des titres d'une bibliothèque."""
 
-    config_entry: BibliothequeConfigEntry
+    config_entry: JakeoConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: BibliothequeConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: JakeoConfigEntry) -> None:
         minutes = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         super().__init__(
             hass,
@@ -89,7 +90,10 @@ class BibliothequeCoordinator(DataUpdateCoordinator[list[MediaItem]]):
 
     async def _async_update_data(self) -> list[MediaItem]:
         if self._known is None:
-            stored = await self._store.async_load() or {}
+            stored = await self._store.async_load()
+            if stored is None and (old_id := self.config_entry.data.get(CONF_REPRISE)):
+                stored = await async_take(self.hass, old_id, self.config_entry.entry_id)
+            stored = stored or {}
             self._known = stored.get("known", {})
             self._roots = set(stored.get("roots", []))
             self._plex = {
