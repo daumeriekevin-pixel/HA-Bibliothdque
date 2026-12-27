@@ -98,6 +98,32 @@ integration (Fire TV, Android TV): it opens Plex if needed, then starts the titl
 In both cases, "Resume" restarts the title where Plex left it: the position is asked from
 Plex again when playback is launched.
 
+## YouTube
+
+The `custom:jakeo-youtube-card` card shows the latest videos from your subscriptions **in
+publication order**, all channels together, with no recommendations and no shuffling.
+
+- Accounts and their channels come from Home Assistant's **YouTube** integration
+  (Settings → Devices & services → Add integration → YouTube): tick the channels to follow
+  there. One account per person; the card lets you switch between them.
+- Videos are read from each channel's public feed (15 per channel, Shorts left out), re-read
+  at most every quarter of an hour. No extra key or quota.
+- A carousel of the latest videos, a "Subscriptions" strip, then a "By channel" strip with one
+  chip per channel. Videos published since your last visit are marked "Nouveau".
+- A tap opens the sheet: "Lire sur la télé" sends the video to the YouTube app of an
+  Android TV / Fire TV device ("Android Debug Bridge" integration), "Ouvrir dans YouTube"
+  opens it on the device in your hand.
+
+```yaml
+type: custom:jakeo-youtube-card
+launcher: media_player.firetv        # optional: device for "Lire sur la télé"
+app: com.amazon.firetv.youtube       # YouTube app of that device (default value)
+account: First name                  # optional: forces one account, no choice on the card
+max: 40                              # videos per strip
+video_width: 205                     # thumbnail width, in pixels
+hero: true                           # carousel of the latest videos
+```
+
 ## Folders to ignore
 
 In **Configure**, "Folders or files to ignore" accepts names (case-insensitive) and the

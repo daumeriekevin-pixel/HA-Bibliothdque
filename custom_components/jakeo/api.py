@@ -23,6 +23,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_UPDATED, VERSION
+from .youtube import async_feed
 from .plex import async_download_poster, async_refresh_libraries, async_view_offset, plex_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +57,8 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_details)
     websocket_api.async_register_command(hass, ws_refresh)
     websocket_api.async_register_command(hass, ws_play)
+    websocket_api.async_register_command(hass, ws_youtube)
+    websocket_api.async_register_command(hass, ws_youtube_play)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "jakeo/subscribe"})
@@ -147,6 +150,53 @@ async def ws_play(
             {
                 "entity_id": msg["entity_id"],
                 "command": f"am start -a android.intent.action.VIEW -p com.plexapp.android -d '{uri}'",
+            },
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except Exception as err:  # noqa: BLE001 - le message va à la carte
+        connection.send_error(msg["id"], "adb_failed", f"Commande refusée par l'appareil : {err}")
+        return
+    connection.send_result(msg["id"], {"uri": uri})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "jakeo/youtube", vol.Optional("refresh", default=False): bool}
+)
+@websocket_api.async_response
+async def ws_youtube(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Comptes YouTube, chaînes suivies et dernières vidéos, les plus récentes d'abord."""
+    connection.send_result(
+        msg["id"], {"version": VERSION, **await async_feed(hass, msg["refresh"])}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "jakeo/youtube_play",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("video_id"): vol.Match(r"^[0-9A-Za-z_-]{11}$"),
+        # L'appli YouTube de l'appareil : celle des Fire TV par défaut.
+        vol.Optional("app", default="com.amazon.firetv.youtube"): vol.Match(
+            r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+){1,8}$"
+        ),
+    }
+)
+@websocket_api.async_response
+async def ws_youtube_play(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Ouvre une vidéo dans l'appli YouTube d'un appareil Android TV / Fire TV."""
+    uri = f"https://www.youtube.com/watch?v={msg['video_id']}"
+    try:
+        await hass.services.async_call(
+            "androidtv",
+            "adb_command",
+            {
+                "entity_id": msg["entity_id"],
+                "command": f"am start -a android.intent.action.VIEW -p {msg['app']} -d '{uri}'",
             },
             blocking=True,
             context=connection.context(msg),

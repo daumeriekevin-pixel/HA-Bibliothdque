@@ -610,3 +610,140 @@ async def test_reprise_after_former_integration_removed(hass, tmp_path, hass_sto
     assert entry.runtime_data.added(item) == 4321.0
     assert "jakeo.reprise" not in hass_storage and "jakeo.reprise.ANCIEN" not in hass_storage
     assert hass.states.get("sensor.dessins_animes_titles").state == "1"
+
+
+YT_FEED = "https://www.youtube.com/feeds/videos.xml"
+
+
+def _yt_feed(name, videos):
+    entries = "".join(
+        f"""<entry><yt:videoId>{vid}</yt:videoId><title>{title}</title>
+        <link rel="alternate" href="https://www.youtube.com/{'shorts/' if short else 'watch?v='}{vid}"/>
+        <published>{published}</published>
+        <media:group><media:community><media:statistics views="{views}"/></media:community></media:group>
+        </entry>"""
+        for vid, title, published, views, short in videos
+    )
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" '
+        'xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">'
+        f"<author><name>{name}</name></author>{entries}</feed>"
+    )
+
+
+async def test_youtube_feed(hass, tmp_path, hass_ws_client, aioclient_mock):
+    """Les vidéos des chaînes suivies, toutes chaînes réunies, de la plus récente à la plus ancienne."""
+    from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+    from homeassistant.helpers import entity_registry as er
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    one, two = "UC" + "a" * 22, "UC" + "b" * 22
+    account = MockConfigEntry(
+        domain="youtube",
+        title="Compte un",
+        state=ConfigEntryState.LOADED,
+        subentries_data=[
+            ConfigSubentryData(data={}, subentry_type="channel", title="Chaîne A", unique_id=one),
+            ConfigSubentryData(data={}, subentry_type="channel", title="Chaîne B", unique_id=two),
+        ],
+    )
+    account.add_to_hass(hass)
+    MockConfigEntry(domain="youtube", title="Hors service").add_to_hass(hass)  # non chargé : ignoré
+    sensor = er.async_get(hass).async_get_or_create(
+        "sensor", "youtube", f"{account.entry_id}_{one}_subscribers"
+    )
+    hass.states.async_set(sensor.entity_id, "10", {"entity_picture": "https://img.example/a.jpg"})
+
+    # Chaîne A : le flux « vidéos » répond. Chaîne B : il manque, le flux complet sert de secours.
+    aioclient_mock.get(
+        f"{YT_FEED}?playlist_id=UULF{'a' * 22}",
+        text=_yt_feed("Chaîne A", [
+            ("aaaaaaaaaa1", "Ancienne", "2026-12-20T10:00:00+00:00", 5, False),
+            ("aaaaaaaaaa2", "Récente", "2026-12-27T18:00:00+00:00", 7, False),
+        ]),
+    )
+    aioclient_mock.get(f"{YT_FEED}?playlist_id=UULF{'b' * 22}", status=404)
+    aioclient_mock.get(
+        f"{YT_FEED}?channel_id={two}",
+        text=_yt_feed("Chaîne B", [
+            ("bbbbbbbbbb1", "Du milieu", "2026-12-25T09:00:00+00:00", 3, False),
+            ("bbbbbbbbbb2", "Courte", "2026-12-27T20:00:00+00:00", 9, True),
+        ]),
+    )
+    touch(tmp_path / "Dune (2021).mkv")
+    await _create(hass, tmp_path)
+    client = await hass_ws_client(hass)
+
+    await client.send_json({"id": 1, "type": "jakeo/youtube"})
+    result = (await client.receive_json())["result"]
+    assert [video["title"] for video in result["videos"]] == ["Récente", "Du milieu", "Ancienne"]
+    assert result["videos"][0] == {
+        "id": "aaaaaaaaaa2", "title": "Récente", "channel": one,
+        "published": "2026-12-27T18:00:00+00:00", "views": 7,
+    }
+    assert result["accounts"] == [{
+        "id": account.entry_id, "title": "Compte un",
+        "channels": [
+            {"id": one, "title": "Chaîne A", "picture": "https://img.example/a.jpg"},
+            {"id": two, "title": "Chaîne B", "picture": None},
+        ],
+    }]
+    assert result["failed"] == 0
+
+    # Les flux ne sont pas relus à chaque appel.
+    before = aioclient_mock.call_count
+    await client.send_json({"id": 2, "type": "jakeo/youtube", "refresh": True})
+    assert len((await client.receive_json())["result"]["videos"]) == 3
+    assert aioclient_mock.call_count == before
+
+    calls = async_mock_service(hass, "androidtv", "adb_command")
+    await client.send_json({"id": 3, "type": "jakeo/youtube_play", "entity_id": "media_player.tv", "video_id": "aaaaaaaaaa2"})
+    assert (await client.receive_json())["success"]
+    assert calls[0].data == {
+        "entity_id": "media_player.tv",
+        "command": "am start -a android.intent.action.VIEW -p com.amazon.firetv.youtube "
+        "-d 'https://www.youtube.com/watch?v=aaaaaaaaaa2'",
+    }
+    for bad in (
+        {"video_id": "x'; reboot #"},
+        {"video_id": "aaaaaaaaaa2", "app": "com.x; reboot"},
+    ):
+        await client.send_json({"id": 4 + len(bad), "type": "jakeo/youtube_play", "entity_id": "media_player.tv", **bad})
+        assert (await client.receive_json())["success"] is False
+    assert len(calls) == 1
+    account.mock_state(hass, ConfigEntryState.NOT_LOADED)  # rien à décharger en fin de test
+
+
+async def test_youtube_feed_failure(hass, tmp_path, hass_ws_client, aioclient_mock):
+    """Un flux illisible n'empêche pas les autres ; un document douteux est refusé."""
+    from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+
+    from custom_components.jakeo.youtube import parse_feed
+    import pytest
+
+    with pytest.raises(ValueError):
+        parse_feed('<!DOCTYPE x [<!ENTITY a "b">]><feed/>', "UC" + "a" * 22)
+
+    one, two = "UC" + "c" * 22, "UC" + "d" * 22
+    account = MockConfigEntry(
+        domain="youtube", title="Compte", state=ConfigEntryState.LOADED,
+        subentries_data=[
+            ConfigSubentryData(data={}, subentry_type="channel", title="Muette", unique_id=one),
+            ConfigSubentryData(data={}, subentry_type="channel", title="Bavarde", unique_id=two),
+        ],
+    )
+    account.add_to_hass(hass)
+    aioclient_mock.get(f"{YT_FEED}?playlist_id=UULF{'c' * 22}", status=500)
+    aioclient_mock.get(f"{YT_FEED}?channel_id={one}", text="ceci n'est pas un flux")
+    aioclient_mock.get(
+        f"{YT_FEED}?playlist_id=UULF{'d' * 22}",
+        text=_yt_feed("Bavarde", [("dddddddddd1", "Seule", "2026-12-26T09:00:00+00:00", 1, False)]),
+    )
+    touch(tmp_path / "Dune (2021).mkv")
+    await _create(hass, tmp_path)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "jakeo/youtube"})
+    result = (await client.receive_json())["result"]
+    assert [video["title"] for video in result["videos"]] == ["Seule"]
+    assert result["failed"] == 1
+    account.mock_state(hass, ConfigEntryState.NOT_LOADED)

@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.8.1";
+const CARD_VERSION = "0.9.0";
 
 const STYLE = `
   :host { display: block; }
@@ -714,6 +714,11 @@ class JakeoCard extends HTMLElement {
       if (hero.items.length > 1 && hero.items.length <= 12) dots.appendChild(el("span"));
       return card;
     });
+    return this._carousel(box, track, dots, cards, key, width);
+  }
+
+  /* Fait vivre un carrousel : la carte du centre de face, ses voisines inclinées. */
+  _carousel(box, track, dots, cards, key, width) {
     box.append(track, dots);
 
     let current = -1;
@@ -1194,6 +1199,473 @@ class JakeoCard extends HTMLElement {
   }
 }
 
+/* Carte « Jakeo YouTube » : les vidéos des chaînes suivies, dans l'ordre de publication. */
+const YT_STYLE = `
+  .hero.wide .hcard .art { aspect-ratio: 16 / 9; }
+  .vid { flex: 0 0 var(--video-width, 205px); min-width: 0; cursor: pointer; scroll-snap-align: start; }
+  .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden;
+    background: var(--secondary-background-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vt { margin-top: 6px; font-size: 13px; line-height: 16px; height: 32px; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    color: var(--primary-text-color); overflow-wrap: anywhere; }
+  .vm { margin-top: 2px; font-size: 11.5px; color: var(--secondary-text-color);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chans { display: flex; gap: 6px; overflow-x: auto; padding: 0 2px 8px; scrollbar-width: none; }
+  .chans::-webkit-scrollbar { display: none; }
+  .chan { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px 3px 3px; }
+  .chan.all { padding: 7px 13px; }
+  .round { width: 24px; height: 24px; border-radius: 50%; flex: 0 0 24px; object-fit: cover;
+    display: inline-flex; align-items: center; justify-content: center; color: #fff;
+    font-size: 11px; font-weight: 700; }
+  .who { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px;
+    border-color: var(--primary-color); }
+  .menu { position: absolute; right: 12px; z-index: 150; min-width: 200px; padding: 6px;
+    border-radius: 14px; background: var(--card-background-color, #262626);
+    border: 1px solid var(--divider-color, #444); box-shadow: 0 14px 34px rgba(0,0,0,.6); }
+  .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
+    border: 0; border-radius: 9px; background: none; cursor: pointer; font: inherit;
+    font-size: 14.5px; color: var(--primary-text-color); text-align: left; }
+  .menu button.on { background: var(--secondary-background-color); }
+  .sheet .video { border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: #222; margin-bottom: 14px; }
+  .sheet .video img { width: 100%; height: 100%; object-fit: cover; display: block; }
+`;
+
+const YT_POLL = 10 * 60 * 1000;
+
+function when(published, now) {
+  const date = new Date(published);
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(date)) / 86400000);
+  const hour = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (days <= 0) return `aujourd'hui ${hour}`;
+  if (days === 1) return `hier ${hour}`;
+  const options = { day: "numeric", month: "short" };
+  if (date.getFullYear() !== now.getFullYear()) options.year = "numeric";
+  return date.toLocaleDateString("fr-FR", options);
+}
+
+class JakeoYoutubeCard extends JakeoCard {
+  static getStubConfig() {
+    return {};
+  }
+
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "title", selector: { text: {} } },
+        { name: "account", selector: { text: {} } },
+        { name: "hero", selector: { boolean: {} } },
+        { name: "max", selector: { number: { min: 5, max: 300, mode: "box" } } },
+        { name: "video_width", selector: { number: { min: 120, max: 400, mode: "box", unit_of_measurement: "px" } } },
+        { name: "show_search", selector: { boolean: {} } },
+        { name: "show_refresh", selector: { boolean: {} } },
+        { name: "show_player", selector: { boolean: {} } },
+        { name: "launcher", selector: { entity: { domain: "media_player" } } },
+        { name: "app", selector: { text: {} } },
+      ],
+      computeLabel: (schema) =>
+        ({
+          title: "Titre de la carte",
+          account: "Compte YouTube imposé (vide = choix sur la carte)",
+          hero: "Carrousel des dernières vidéos",
+          max: "Nombre maximum de vidéos par bande",
+          video_width: "Largeur d'une vignette",
+          show_search: "Afficher la recherche",
+          show_refresh: "Afficher le bouton « Actualiser »",
+          show_player: "Afficher la barre de lecture",
+          launcher: "Appareil Android TV / Fire TV pour « Lire sur la télé »",
+          app: "Application YouTube de cet appareil",
+        })[schema.name],
+    };
+  }
+
+  setConfig(config) {
+    this._config = {
+      hero: true, max: 40, video_width: 205, show_search: true, show_refresh: true,
+      show_player: true, app: "com.amazon.firetv.youtube", ...config,
+    };
+    // La barre de lecture n'apparaît que lorsque l'appareil est dans l'appli YouTube.
+    this._config.launcher_source = this._config.app;
+    this._channel = "";
+    this._query = this._query || "";
+    try {
+      this._account = window.localStorage.getItem("jakeo-youtube-account") || "";
+      // Les vidéos sorties depuis la visite précédente portent « Nouveau ».
+      const seen = Number(window.localStorage.getItem("jakeo-youtube-seen"));
+      this._since = seen || Date.now() - 86400000;
+      window.localStorage.setItem("jakeo-youtube-seen", String(Date.now()));
+    } catch (err) {
+      this._account = this._account || "";
+      this._since = this._since || Date.now() - 86400000;
+    }
+    this._build();
+  }
+
+  connectedCallback() {
+    this._subscribe();
+    if (!this._onResize) this._onResize = () => this._renderGrid();
+    window.addEventListener("resize", this._onResize);
+    if (!this._poll) this._poll = setInterval(() => this._load(false), YT_POLL);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._poll);
+    this._poll = null;
+  }
+
+  _subscribe() {
+    if (this._data || this._loading || !this._hass || !this.isConnected) return;
+    this._load(false);
+  }
+
+  async _load(refresh) {
+    if (this._loading || !this._hass) return;
+    this._loading = true;
+    try {
+      const data = await this._hass.callWS({ type: "jakeo/youtube", refresh });
+      this._data = data;
+      this._server = data.version;
+      this._error = null;
+    } catch (err) {
+      if (!this._data) this._error = (err && err.message) || "Intégration Jakeo indisponible";
+    } finally {
+      this._loading = false;
+      this._refresh();
+    }
+  }
+
+  _build() {
+    const root = this.shadowRoot;
+    root.replaceChildren();
+    root.append(el("style", null, STYLE), el("style", null, YT_STYLE));
+    const card = el("ha-card");
+    root.appendChild(card);
+
+    this._header = el("div", "header");
+    this._header.append(el("div", "title", this._config.title || ""));
+    this._header.style.display = this._config.title ? "" : "none";
+
+    this._toolbar = el("div", "toolbar");
+    this._searchEl = el("input", "search");
+    this._searchEl.type = "search";
+    this._searchEl.placeholder = "Rechercher une vidéo ou une chaîne…";
+    this._searchEl.value = this._query;
+    this._searchEl.addEventListener("input", () => {
+      this._query = this._searchEl.value;
+      this._renderGrid();
+    });
+    this._refreshEl = el("button", "chip", "⟳ Actualiser");
+    this._refreshEl.title = "Relire les dernières vidéos des chaînes";
+    this._refreshEl.addEventListener("click", async () => {
+      this._refreshEl.disabled = true;
+      await this._load(true);
+      this._refreshEl.disabled = false;
+    });
+    this._whoEl = el("button", "chip who");
+    this._whoEl.addEventListener("click", () => this._toggleMenu());
+    this._toolbar.append(this._searchEl, this._refreshEl, this._whoEl);
+
+    this._body = el("div");
+    this._banner = el("div", "banner");
+    this._banner.style.display = "none";
+    this._banner.appendChild(el("span", null, "La carte a été mise à jour."));
+    const reload = el("button", "btn primary", "Recharger");
+    reload.addEventListener("click", () => window.location.reload());
+    this._banner.appendChild(reload);
+    this._now = el("div", "now");
+    this._now.style.display = "none";
+    this._nowSig = null;
+    card.append(this._banner, this._header, this._toolbar, this._body, this._now);
+    this._card = card;
+    this._refresh();
+  }
+
+  /* Comptes proposés : celui de la configuration s'il est imposé, sinon tous. */
+  _accounts() {
+    const all = (this._data && this._data.accounts) || [];
+    const wanted = this._config.account && fold(String(this._config.account));
+    if (!wanted) return all;
+    const forced = all.filter((account) => account.id === this._config.account || fold(account.title) === wanted);
+    return forced.length ? forced : all;
+  }
+
+  /* Compte affiché : le dernier choisi sur cet appareil, sinon celui de l'utilisateur. */
+  _current(accounts) {
+    if (this._account === "*" && accounts.length > 1) return null;
+    const saved = accounts.find((account) => account.id === this._account);
+    if (saved) return saved;
+    const user = this._hass && this._hass.user && fold(this._hass.user.name || "").split(" ")[0];
+    return (user && accounts.find((account) => fold(account.title).includes(user))) || accounts[0];
+  }
+
+  _round(label, picture) {
+    if (picture) {
+      const img = el("img", "round");
+      img.src = picture;
+      img.alt = "";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
+      return img;
+    }
+    const dot = el("span", "round", (label || "?").trim().charAt(0).toUpperCase());
+    dot.style.background = `hsl(${hue(label || "")} 45% 38%)`;
+    return dot;
+  }
+
+  _toggleMenu() {
+    if (this._menu) {
+      this._menu.remove();
+      this._menu = null;
+      return;
+    }
+    const accounts = this._accounts();
+    const current = this._current(accounts);
+    const menu = el("div", "menu");
+    menu.style.top = `${this._toolbar.offsetTop + this._toolbar.offsetHeight - 6}px`;
+    const add = (id, label, on) => {
+      const row = el("button", on ? "on" : "");
+      row.append(this._round(id === "*" ? "∞" : label), el("span", null, label));
+      row.addEventListener("click", () => {
+        this._account = id;
+        this._channel = "";
+        try {
+          window.localStorage.setItem("jakeo-youtube-account", id);
+        } catch (err) { /* stockage indisponible */ }
+        this._toggleMenu();
+        this._refresh();
+      });
+      menu.appendChild(row);
+    };
+    for (const account of accounts) add(account.id, account.title, current === account);
+    add("*", "Tous", current === null);
+    this._menu = menu;
+    this._card.appendChild(menu);
+  }
+
+  _refresh() {
+    if (!this._body) return;
+    const accounts = this._accounts();
+    this._banner.style.display = this._server && this._server !== CARD_VERSION ? "" : "none";
+    this._toolbar.style.display = !this._error && accounts.length ? "" : "none";
+    this._searchEl.style.display = this._config.show_search ? "" : "none";
+    this._refreshEl.style.display = this._config.show_refresh ? "" : "none";
+    const current = this._current(accounts);
+    this._whoEl.style.display = accounts.length > 1 ? "" : "none";
+    const name = current ? current.title : "Tous";
+    this._whoEl.replaceChildren(this._round(current ? name : "∞"), el("span", null, `${name} ▾`));
+    // Sur un écran étroit, la recherche garde la place.
+    this._refreshEl.textContent = this._card.clientWidth < 520 ? "⟳" : "⟳ Actualiser";
+    this._renderGrid();
+    this._updateNow();
+  }
+
+  _video(video, channels, now, eager) {
+    const cell = el("div", "vid");
+    const thumb = el("div", "thumb");
+    thumb.appendChild(this._thumb(video, eager));
+    if (Date.parse(video.published) > this._since) thumb.appendChild(el("div", "badge", "Nouveau"));
+    const channel = channels.get(video.channel);
+    cell.append(thumb, el("div", "vt", video.title), el("div", "vm", `${channel ? channel.title : ""} · ${when(video.published, now)}`));
+    cell.title = video.title;
+    cell.addEventListener("click", () => this._openVideo(video, channel));
+    return cell;
+  }
+
+  _thumb(video, eager, large) {
+    const img = el("img");
+    img.alt = "";
+    if (!eager) img.loading = "lazy";
+    img.crossOrigin = "anonymous"; // pour lire la couleur dominante du carrousel
+    img.referrerPolicy = "no-referrer";
+    // La grande vignette est en 4:3 avec des bandes noires, que le cadrage 16:9 coupe.
+    img.src = `https://i.ytimg.com/vi/${video.id}/${large ? "hqdefault" : "mqdefault"}.jpg`;
+    return img;
+  }
+
+  _strip(title, count, videos, channels, now) {
+    const section = el("div", "section");
+    const head = el("div", "section-head");
+    head.append(el("div", "section-title", title), el("div", "count", count));
+    const row = el("div", "grid row");
+    row.style.setProperty("--video-width", `${this._config.video_width}px`);
+    for (const video of videos.slice(0, this._config.max)) row.appendChild(this._video(video, channels, now));
+    section.append(head, row);
+    return section;
+  }
+
+  _renderGrid() {
+    if (!this._body) return;
+    if (this._error) return this._message(this._error);
+    if (!this._data) return this._message("Chargement…");
+    const accounts = this._accounts();
+    if (!accounts.length) {
+      return this._message("Aucun compte YouTube : ajoutez l'intégration « YouTube » de Home Assistant et cochez-y vos chaînes.");
+    }
+    const current = this._current(accounts);
+    const channels = new Map();
+    for (const account of current ? [current] : accounts) {
+      for (const channel of account.channels) channels.set(channel.id, channel);
+    }
+    if (!channels.size) return this._message("Aucune chaîne suivie sur ce compte : cochez des chaînes dans l'intégration « YouTube ».");
+    const now = new Date();
+    const query = fold(this._query.trim());
+    const mine = this._data.videos.filter((video) => channels.has(video.channel));
+    const videos = query
+      ? mine.filter((video) => fold(video.title).includes(query) || fold(channels.get(video.channel).title).includes(query))
+      : mine;
+    const plural = (n) => `${n} vidéo${n > 1 ? "s" : ""}`;
+    const parts = [];
+
+    let hero = null;
+    if (this._config.hero && !query && videos.length) {
+      hero = this._videoHero(videos.slice(0, 10), channels, now);
+      parts.push(hero);
+    }
+    if (!videos.length) {
+      parts.push(el("div", "empty", query ? "Aucune vidéo ne correspond à cette recherche." : "Aucune vidéo pour l'instant : les flux des chaînes n'ont pas répondu."));
+    } else {
+      parts.push(this._strip(query ? "Résultats" : "Abonnements", query ? plural(videos.length) : "dans l'ordre de publication →", videos, channels, now));
+    }
+    if (!query && videos.length) parts.push(this._byChannel(videos, channels, now, plural));
+    this._body.replaceChildren(...parts);
+    if (hero) hero._start();
+  }
+
+  /* Une bulle par chaîne ; sans choix, la dernière vidéo de chacune. */
+  _byChannel(videos, channels, now, plural) {
+    const latest = new Map();
+    for (const video of videos) if (!latest.has(video.channel)) latest.set(video.channel, video);
+    // Les chaînes les plus récemment actives d'abord, puis celles sans vidéo.
+    const order = [...latest.keys(), ...[...channels.keys()].filter((id) => !latest.has(id))];
+    if (this._channel && !channels.has(this._channel)) this._channel = "";
+    const shown = this._channel ? videos.filter((video) => video.channel === this._channel) : [...latest.values()];
+    const title = this._channel ? channels.get(this._channel).title : "Par chaîne";
+    const section = this._strip(title, this._channel ? plural(shown.length) : "la dernière vidéo de chacune", shown, channels, now);
+    const chips = el("div", "chans");
+    const add = (id, label, picture) => {
+      const chip = el("button", `chip chan${id ? "" : " all"}${this._channel === id ? " on" : ""}`);
+      if (id) chip.appendChild(this._round(label, picture));
+      chip.appendChild(el("span", null, label));
+      chip.addEventListener("click", () => {
+        this._channel = id;
+        this._chanScroll = chips.scrollLeft;
+        this._renderGrid();
+      });
+      chips.appendChild(chip);
+    };
+    add("", "Toutes");
+    for (const id of order) add(id, channels.get(id).title, channels.get(id).picture);
+    section.insertBefore(chips, section.lastChild);
+    requestAnimationFrame(() => (chips.scrollLeft = this._chanScroll || 0));
+    return section;
+  }
+
+  _videoHero(videos, channels, now) {
+    const box = el("div", "hero wide");
+    const room = (this._card && this._card.clientWidth) || 800;
+    // La vignette du centre occupe au plus 60 % de la largeur ; la hauteur en découle.
+    const width = Math.round(Math.max(190, Math.min(330, room * 0.6)));
+    const height = Math.round(((width - 20) * 9) / 16 + 134);
+    box.style.setProperty("--hero-h", `${height}px`);
+    box.style.setProperty("--hero-w", `${width}px`);
+    box.append(el("div", "hero-title", room < 520 ? "Dernières vidéos" : "Dernières vidéos de mes abonnements"));
+    if (room >= 420) box.append(el("div", "hero-count", room < 520 ? "les plus récentes d'abord →" : "de la plus récente à la plus ancienne →"));
+    const track = el("div", "track");
+    const dots = el("div", "dots");
+    const cards = videos.map((video) => {
+      const card = el("div", "hcard");
+      const art = el("div", "art");
+      art.appendChild(this._thumb(video, true, true));
+      if (Date.parse(video.published) > this._since) art.appendChild(el("div", "badge", "Nouveau"));
+      const channel = channels.get(video.channel);
+      card.append(art, el("div", "t", video.title), el("div", "m", `${channel ? channel.title : ""} · ${when(video.published, now)}`));
+      card.addEventListener("click", () => {
+        if (card.dataset.center === "1") this._openVideo(video, channel);
+        else track.scrollTo({ left: card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2, behavior: "smooth" });
+      });
+      track.appendChild(card);
+      if (videos.length > 1) dots.appendChild(el("span"));
+      return card;
+    });
+    return this._carousel(box, track, dots, cards, `yt|${videos.map((video) => video.id).join(",")}`, width);
+  }
+
+  _openVideo(video, channel) {
+    this._close();
+    const overlay = el("div", "overlay");
+    const sheet = el("div", "sheet");
+    overlay.addEventListener("click", (ev) => {
+      if (ev.target === overlay) this._close();
+    });
+    const picture = el("div", "video");
+    picture.appendChild(this._thumb(video, true, true));
+    const facts = [channel ? channel.title : "", new Date(video.published).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })];
+    if (typeof video.views === "number") facts.push(`${video.views.toLocaleString("fr-FR")} vues`);
+    const actions = el("div", "actions");
+    const status = el("div", "status");
+    const launcher = this._config.launcher;
+    if (launcher) {
+      const st = this._hass && this._hass.states[launcher];
+      const name = (st && st.attributes.friendly_name) || "la télé";
+      const play = el("button", "btn primary", `▶ Lire sur ${name}`);
+      play.addEventListener("click", () => this._playVideo(video, play, status));
+      actions.appendChild(play);
+    }
+    const open = el("a", `btn${launcher ? "" : " primary"}`, "Ouvrir dans YouTube");
+    open.href = `https://www.youtube.com/watch?v=${video.id}`;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.style.textDecoration = "none";
+    const close = el("button", "btn", "Fermer");
+    close.addEventListener("click", () => this._close());
+    actions.append(open, close, status);
+    sheet.append(picture, el("h2", null, video.title), el("div", "meta", facts.filter(Boolean).join(" · ")), actions);
+    overlay.appendChild(sheet);
+    this._overlay = overlay;
+    this._card.appendChild(overlay);
+  }
+
+  /* Envoie la vidéo à l'appli YouTube de l'appareil, allumé au besoin. */
+  async _playVideo(video, button, status) {
+    const launcher = this._config.launcher;
+    if (this._playing) return;
+    this._playing = true;
+    button.disabled = true;
+    try {
+      const asleep = () => {
+        const st = this._hass.states[launcher];
+        return !st || ["off", "standby", "unavailable"].includes(st.state);
+      };
+      if (asleep()) {
+        status.textContent = "Allumage de l'appareil…";
+        await this._hass.callService("media_player", "turn_on", { entity_id: launcher }).catch(() => {});
+        for (let i = 0; i < 10 && asleep(); i++) await sleep(1500);
+        if (asleep()) throw new Error("L'appareil ne répond pas.");
+      }
+      status.textContent = "Lancement…";
+      await this._hass.callWS({ type: "jakeo/youtube_play", entity_id: launcher, video_id: video.id, app: this._config.app });
+      this._launched = video.title;
+      status.textContent = "Vidéo envoyée à l'appareil.";
+    } catch (err) {
+      status.textContent = (err && err.message) || "Lecture impossible.";
+    } finally {
+      this._playing = false;
+      button.disabled = false;
+    }
+  }
+
+  /* Titre affiché dans la barre de lecture quand l'appareil n'en donne pas. */
+  _sessionTitle() {
+    return this._launched || "";
+  }
+
+  getGridOptions() {
+    return { columns: "full", min_columns: 6 };
+  }
+}
+
 if (!customElements.get("jakeo-card")) {
   customElements.define("jakeo-card", JakeoCard);
   window.customCards = window.customCards || [];
@@ -1205,5 +1677,12 @@ if (!customElements.get("jakeo-card")) {
   });
   // Ancien nom de la carte : les tableaux de bord existants continuent de s'afficher.
   if (!customElements.get("bibliotheque-card")) customElements.define("bibliotheque-card", class extends JakeoCard {});
+  customElements.define("jakeo-youtube-card", JakeoYoutubeCard);
+  window.customCards.push({
+    type: "jakeo-youtube-card",
+    name: "Jakeo YouTube",
+    description: "Les dernières vidéos de vos abonnements, dans l'ordre de publication",
+    preview: false,
+  });
   console.info(`%c JAKEO-CARD %c ${CARD_VERSION} `, "background:#3f51b5;color:#fff", "");
 }
