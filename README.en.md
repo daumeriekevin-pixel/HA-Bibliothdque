@@ -124,6 +124,7 @@ max: 40                              # videos per strip
 days: 30                             # carousel and "Subscriptions": last days (0 = all)
 video_width: 205                     # thumbnail width, in pixels
 hero: true                           # carousel of the latest videos
+show_random: true                    # "Au hasard" button: a random unseen video
 player: media_player.plex_…          # optional: the Plex player, as on the poster card
 volume: media_player.home_cinema     # optional: sound device, for the bar's volume control
 ```

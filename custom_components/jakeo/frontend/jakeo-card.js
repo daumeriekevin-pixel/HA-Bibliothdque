@@ -1072,10 +1072,11 @@ class JakeoCard extends HTMLElement {
     }
   }
 
-  /* Miniature de ce qui joue : celle que l'intégration a trouvée, sinon celle du lecteur. */
+  /* Miniature de ce qui joue : celle que l'intégration a trouvée, sinon celle du lecteur
+     (pour un appareil Android TV, la capture de son écran, quand elle est activée). */
   _nowPicture(st) {
     return (this._nowInfo && this._nowInfo.picture) || st.attributes.entity_picture_local
-      || (st.entity_id === this._config.player && st.attributes.entity_picture) || "";
+      || st.attributes.entity_picture || "";
   }
 
   _drawNow(st) {
@@ -1495,6 +1496,7 @@ class JakeoYoutubeCard extends JakeoCard {
         { name: "days", selector: { number: { min: 0, max: 365, mode: "box", unit_of_measurement: "j" } } },
         { name: "video_width", selector: { number: { min: 120, max: 400, mode: "box", unit_of_measurement: "px" } } },
         { name: "show_search", selector: { boolean: {} } },
+        { name: "show_random", selector: { boolean: {} } },
         { name: "show_refresh", selector: { boolean: {} } },
         { name: "show_player", selector: { boolean: {} } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
@@ -1511,6 +1513,7 @@ class JakeoYoutubeCard extends JakeoCard {
           video_width: "Largeur d'une vignette",
           show_search: "Afficher la recherche",
           show_refresh: "Afficher le bouton « Actualiser »",
+          show_random: "Afficher le bouton « Au hasard »",
           show_player: "Afficher la barre de lecture",
           launcher: "Appareil Android TV / Fire TV pour « Lire sur la télé »",
           app: "Application YouTube de cet appareil",
@@ -1521,7 +1524,7 @@ class JakeoYoutubeCard extends JakeoCard {
 
   setConfig(config) {
     this._config = {
-      hero: true, max: 40, days: 30, video_width: 205, show_search: true, show_refresh: true,
+      hero: true, max: 40, days: 30, video_width: 205, show_search: true, show_refresh: true, show_random: true,
       show_player: true, app: "com.amazon.firetv.youtube", ...config,
     };
     // Sans relecture de l'appareil, la barre n'apparaît que lorsqu'il est dans l'appli YouTube.
@@ -1611,7 +1614,10 @@ class JakeoYoutubeCard extends JakeoCard {
     });
     this._whoEl = el("button", "chip who");
     this._whoEl.addEventListener("click", () => this._toggleMenu());
-    this._toolbar.append(this._searchEl, this._seenEl, this._refreshEl, this._whoEl);
+    this._randomEl = el("button", "chip", "🎲 Au hasard");
+    this._randomEl.title = "Une vidéo au hasard parmi celles que vous n'avez pas vues";
+    this._randomEl.addEventListener("click", () => this._randomVideo());
+    this._toolbar.append(this._searchEl, this._randomEl, this._seenEl, this._refreshEl, this._whoEl);
 
     this._body = el("div");
     this._banner = el("div", "banner");
@@ -1701,6 +1707,7 @@ class JakeoYoutubeCard extends JakeoCard {
     this._refreshEl.style.display = this._config.show_refresh ? "" : "none";
     this._seen = new Set((this._data && this._data.seen) || []);
     this._seenEl.style.display = this._seen.size ? "" : "none";
+    this._randomEl.style.display = this._config.show_random ? "" : "none";
     this._seenEl.className = "chip" + (this._showSeen ? " on" : "");
     const current = this._current(accounts);
     this._whoEl.style.display = accounts.length > 1 ? "" : "none";
@@ -1714,6 +1721,28 @@ class JakeoYoutubeCard extends JakeoCard {
 
   _onSeenChanged() {
     this._load(false);
+  }
+
+  /* Une vidéo au hasard parmi celles du compte affiché, de préférence pas encore vues. */
+  _randomVideo() {
+    if (!this._data) return;
+    const accounts = this._accounts();
+    const current = this._current(accounts);
+    const channels = new Map();
+    for (const account of current ? [current] : accounts) {
+      for (const channel of account.channels) channels.set(channel.id, channel);
+    }
+    const mine = this._data.videos.filter((video) => channels.has(video.channel));
+    const seen = this._seen || new Set();
+    const unseen = mine.filter((video) => !seen.has(video.id));
+    let pool = unseen.length ? unseen : mine;
+    if (!pool.length) return;
+    // Pas deux fois de suite la même, tant qu'il y a le choix.
+    if (pool.length > 1) pool = pool.filter((video) => video.id !== this._lastRandom);
+    const video = pool[Math.floor(Math.random() * pool.length)];
+    this._lastRandom = video.id;
+    const count = unseen.length || mine.length;
+    this._openVideo(video, channels.get(video.channel), `🎲 Au hasard · parmi ${count} vidéo${count > 1 ? "s" : ""}${unseen.length ? ` non vue${count > 1 ? "s" : ""}` : ""}`);
   }
 
   /* Une vidéo joue si la télé affiche son titre ; l'auteur départage deux titres identiques. */
@@ -1867,7 +1896,7 @@ class JakeoYoutubeCard extends JakeoCard {
     return this._carousel(box, track, dots, cards, `yt|${videos.map((video) => video.id).join(",")}`, width);
   }
 
-  _openVideo(video, channel) {
+  _openVideo(video, channel, random) {
     this._close();
     const overlay = el("div", "overlay");
     const sheet = el("div", "sheet");
@@ -1908,8 +1937,16 @@ class JakeoYoutubeCard extends JakeoCard {
     });
     const close = el("button", "btn", "Fermer");
     close.addEventListener("click", () => this._close());
-    actions.append(open, mark, close, status);
-    sheet.append(picture, el("h2", null, video.title), el("div", "meta", facts.filter(Boolean).join(" · ")), actions);
+    actions.append(open, mark);
+    if (random) {
+      const again = el("button", "btn", "🎲 Une autre");
+      again.addEventListener("click", () => this._randomVideo());
+      actions.appendChild(again);
+    }
+    actions.append(close, status);
+    sheet.append(picture);
+    if (random) sheet.appendChild(el("div", "meta", random));
+    sheet.append(el("h2", null, video.title), el("div", "meta", facts.filter(Boolean).join(" · ")), actions);
     overlay.appendChild(sheet);
     this._overlay = overlay;
     this._card.appendChild(overlay);

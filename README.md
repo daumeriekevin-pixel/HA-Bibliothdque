@@ -123,6 +123,7 @@ max: 40                              # vidéos par bande
 days: 30                             # carrousel et « Abonnements » : derniers jours (0 = tout)
 video_width: 205                     # largeur d'une vignette, en pixels
 hero: true                           # carrousel des dernières vidéos
+show_random: true                    # bouton « Au hasard » : une vidéo non vue tirée au sort
 player: media_player.plex_…          # facultatif : le lecteur Plex, comme sur la carte des jaquettes
 volume: media_player.home_cinema     # facultatif : appareil du son, pour le volume de la barre
 ```
