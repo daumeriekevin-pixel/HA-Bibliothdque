@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.9.0";
+const CARD_VERSION = "0.9.1";
 
 const STYLE = `
   :host { display: block; }
@@ -1206,7 +1206,7 @@ const YT_STYLE = `
   .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden;
     background: var(--secondary-background-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .vt { margin-top: 6px; font-size: 13px; line-height: 16px; height: 32px; overflow: hidden;
+  .vt { margin-top: 6px; font-size: 13px; line-height: 1.3; min-height: 2.6em; overflow: hidden;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
     color: var(--primary-text-color); overflow-wrap: anywhere; }
   .vm { margin-top: 2px; font-size: 11.5px; color: var(--secondary-text-color);
@@ -1257,6 +1257,7 @@ class JakeoYoutubeCard extends JakeoCard {
         { name: "account", selector: { text: {} } },
         { name: "hero", selector: { boolean: {} } },
         { name: "max", selector: { number: { min: 5, max: 300, mode: "box" } } },
+        { name: "days", selector: { number: { min: 0, max: 365, mode: "box", unit_of_measurement: "j" } } },
         { name: "video_width", selector: { number: { min: 120, max: 400, mode: "box", unit_of_measurement: "px" } } },
         { name: "show_search", selector: { boolean: {} } },
         { name: "show_refresh", selector: { boolean: {} } },
@@ -1270,6 +1271,7 @@ class JakeoYoutubeCard extends JakeoCard {
           account: "Compte YouTube imposé (vide = choix sur la carte)",
           hero: "Carrousel des dernières vidéos",
           max: "Nombre maximum de vidéos par bande",
+          days: "Carrousel et « Abonnements » : vidéos des derniers jours (0 = toutes)",
           video_width: "Largeur d'une vignette",
           show_search: "Afficher la recherche",
           show_refresh: "Afficher le bouton « Actualiser »",
@@ -1282,7 +1284,7 @@ class JakeoYoutubeCard extends JakeoCard {
 
   setConfig(config) {
     this._config = {
-      hero: true, max: 40, video_width: 205, show_search: true, show_refresh: true,
+      hero: true, max: 40, days: 30, video_width: 205, show_search: true, show_refresh: true,
       show_player: true, app: "com.amazon.firetv.youtube", ...config,
     };
     // La barre de lecture n'apparaît que lorsque l'appareil est dans l'appli YouTube.
@@ -1512,9 +1514,12 @@ class JakeoYoutubeCard extends JakeoCard {
     const now = new Date();
     const query = fold(this._query.trim());
     const mine = this._data.videos.filter((video) => channels.has(video.channel));
+    // Le fil ne garde que les derniers jours ; la recherche et « Par chaîne » voient tout.
+    const days = Number(this._config.days) || 0;
+    const oldest = days > 0 ? now.getTime() - days * 86400000 : 0;
     const videos = query
       ? mine.filter((video) => fold(video.title).includes(query) || fold(channels.get(video.channel).title).includes(query))
-      : mine;
+      : mine.filter((video) => Date.parse(video.published) >= oldest);
     const plural = (n) => `${n} vidéo${n > 1 ? "s" : ""}`;
     const parts = [];
 
@@ -1524,11 +1529,12 @@ class JakeoYoutubeCard extends JakeoCard {
       parts.push(hero);
     }
     if (!videos.length) {
-      parts.push(el("div", "empty", query ? "Aucune vidéo ne correspond à cette recherche." : "Aucune vidéo pour l'instant : les flux des chaînes n'ont pas répondu."));
+      const none = !mine.length ? "Aucune vidéo pour l'instant : les flux des chaînes n'ont pas répondu." : `Aucune vidéo sortie ces ${days} derniers jours.`;
+      parts.push(el("div", "empty", query ? "Aucune vidéo ne correspond à cette recherche." : none));
     } else {
       parts.push(this._strip(query ? "Résultats" : "Abonnements", query ? plural(videos.length) : "dans l'ordre de publication →", videos, channels, now));
     }
-    if (!query && videos.length) parts.push(this._byChannel(videos, channels, now, plural));
+    if (!query && mine.length) parts.push(this._byChannel(mine, channels, now, plural));
     this._body.replaceChildren(...parts);
     if (hero) hero._start();
   }
