@@ -1,4 +1,4 @@
-<p align="center"><img src="custom_components/jakeo/brand/icon.png" width="96" alt=""></p>
+<p align="center"><img src="custom_components/bibliotheque/brand/icon.png" width="96" alt=""></p>
 
 # Jakeo pour Home Assistant
 
@@ -30,15 +30,6 @@ Aucun compte ni jeton à saisir : uniquement des fichiers, et votre Plex local p
 Les dossiers se modifient ensuite par le bouton **Configurer** de l'intégration.
 Ajoutez l'intégration plusieurs fois pour avoir plusieurs bibliothèques (Films, Séries, Dessins animés…).
 
-## Venir de « Bibliothèque »
-
-Jusqu'à la version 0.7.4, l'intégration s'appelait `bibliotheque`. Après la mise à jour et un
-redémarrage, ouvrez **Ajouter une intégration** → « Jakeo » : vos bibliothèques sont reprises
-automatiquement, avec leurs réglages, leurs dates d'ajout et leurs affiches. Remplacez ensuite
-`custom:bibliotheque-card` par `custom:jakeo-card` dans vos tableaux de bord, et
-`bibliotheque_…` par `jakeo_…` dans les événements de vos automatisations. L'ancien dossier
-`custom_components/bibliotheque` peut alors être supprimé.
-
 ## Carte
 
 Trois présentations : `grid` (grille avec onglets par bibliothèque), `row` (une bande
@@ -52,7 +43,7 @@ règle aussi depuis son éditeur visuel.
 - **Actualiser** : Plex analyse ses dossiers, puis la bibliothèque est relue.
 
 ```yaml
-type: custom:jakeo-card
+type: custom:bibliotheque-card
 title: Bibliothèque   # facultatif
 library: Films        # facultatif : une seule bibliothèque ; vide = toutes, avec onglets
 sort: recent          # recent (ajout) | release (sortie) | title
@@ -107,7 +98,7 @@ Deux sources, dans cet ordre :
 
 1. **Les images à côté des vidéos** (tableau ci-dessous).
 2. **Plex**, pour les titres sans image locale. Chaque affiche est téléchargée une seule
-   fois, en petit format, dans `/config/.jakeo_affiches`, et reste affichée si Plex
+   fois, en petit format, dans `/config/.bibliotheque_affiches`, et reste affichée si Plex
    est arrêté.
 
 Images locales reconnues :
@@ -122,13 +113,13 @@ Sans image ni correspondance dans Plex, la carte affiche une tuile colorée avec
 
 ## Automatisation
 
-L'événement `jakeo_nouveau_media` contient `library`, `type` (`film`, `serie`, `episode`),
+L'événement `bibliotheque_nouveau_media` contient `library`, `type` (`film`, `serie`, `episode`),
 `title`, `year`, `path`, `episodes` et `poster`.
 
 ```yaml
 triggers:
   - trigger: event
-    event_type: jakeo_nouveau_media
+    event_type: bibliotheque_nouveau_media
 actions:
   - action: notify.notify
     data:
@@ -143,15 +134,15 @@ Le contenu déjà présent lors du premier scan d'un dossier n'est pas annoncé.
 
 ## Résumé groupé des nouveautés
 
-En plus de `jakeo_nouveau_media` (un événement par titre), l'intégration
-envoie `jakeo_nouveautes` une fois par lot d'ajouts, après 90 secondes
+En plus de `bibliotheque_nouveau_media` (un événement par titre), l'intégration
+envoie `bibliotheque_nouveautes` une fois par lot d'ajouts, après 90 secondes
 sans nouvel ajout. Ses données : `count`, `title`, `message`, `poster`,
 `libraries` et `items`. Une seule notification suffit donc :
 
 ```yaml
 triggers:
   - trigger: event
-    event_type: jakeo_nouveautes
+    event_type: bibliotheque_nouveautes
 actions:
   - action: notify.mobile_app_mon_telephone
     data:

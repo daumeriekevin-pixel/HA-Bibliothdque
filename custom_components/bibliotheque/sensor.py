@@ -9,8 +9,8 @@ from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import JakeoConfigEntry
-from .entity import JakeoEntity
+from .coordinator import BibliothequeConfigEntry
+from .entity import BibliothequeEntity
 from .scanner import display
 
 RECENT_COUNT = 10
@@ -18,7 +18,7 @@ RECENT_COUNT = 10
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: JakeoConfigEntry,
+    entry: BibliothequeConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
@@ -29,7 +29,7 @@ def _iso(timestamp: float | None) -> str | None:
     return datetime.fromtimestamp(timestamp, UTC).isoformat() if timestamp else None
 
 
-class CountSensor(JakeoEntity, SensorEntity):
+class CountSensor(BibliothequeEntity, SensorEntity):
     _attr_icon = "mdi:filmstrip-box-multiple"
     _attr_state_class = SensorStateClass.MEASUREMENT
 
@@ -47,7 +47,7 @@ class CountSensor(JakeoEntity, SensorEntity):
         }
 
 
-class LatestSensor(JakeoEntity, SensorEntity):
+class LatestSensor(BibliothequeEntity, SensorEntity):
     _attr_icon = "mdi:new-box"
     _unrecorded_attributes = frozenset({"recents"})
 

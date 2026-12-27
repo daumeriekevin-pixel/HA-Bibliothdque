@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.7.5";
 
 const STYLE = `
   :host { display: block; }
@@ -185,7 +185,7 @@ function clock(seconds) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-class JakeoCard extends HTMLElement {
+class BibliothequeCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -291,7 +291,7 @@ class JakeoCard extends HTMLElement {
     // Le tri choisi sur l'écran est retenu par appareil.
     let saved = null;
     try {
-      saved = window.localStorage.getItem("jakeo-card-sort");
+      saved = window.localStorage.getItem("bibliotheque-card-sort");
     } catch (err) { /* stockage indisponible */ }
     this._sort = this._config.show_sort && ["recent", "release"].includes(saved) ? saved : this._config.sort;
     this._build();
@@ -336,7 +336,7 @@ class JakeoCard extends HTMLElement {
         this._error = null;
         this._refresh();
       },
-      { type: "jakeo/subscribe" }
+      { type: "bibliotheque/subscribe" }
     );
     this._unsub.catch((err) => {
       this._unsub = null;
@@ -413,7 +413,7 @@ class JakeoCard extends HTMLElement {
       chip.addEventListener("click", () => {
         this._sort = value;
         try {
-          window.localStorage.setItem("jakeo-card-sort", value);
+          window.localStorage.setItem("bibliotheque-card-sort", value);
         } catch (err) { /* stockage indisponible */ }
         this._limit = PAGE;
         this._limits = {};
@@ -644,7 +644,7 @@ class JakeoCard extends HTMLElement {
     chip.textContent = "⟳ Actualisation…";
     let wait = 0;
     try {
-      const result = await this._hass.callWS({ type: "jakeo/refresh" });
+      const result = await this._hass.callWS({ type: "bibliotheque/refresh" });
       wait = result.wait || 0;
       // Les fiches et affiches de Plex arrivent un peu après ses propres analyses.
       if (wait) chip.textContent = "⟳ Plex analyse…";
@@ -1010,7 +1010,7 @@ class JakeoCard extends HTMLElement {
 
     let detail;
     try {
-      detail = await this._hass.callWS({ type: "jakeo/details", entry_id: item.entry_id, item_id: item.id });
+      detail = await this._hass.callWS({ type: "bibliotheque/details", entry_id: item.entry_id, item_id: item.id });
     } catch (err) {
       summary.textContent = "Fiche indisponible.";
       return;
@@ -1145,7 +1145,7 @@ class JakeoCard extends HTMLElement {
         }
         status.textContent = "Lancement…";
         const action = target.type === "tvshow" ? "details_tv" : "play";
-        await this._hass.callWS({ type: "jakeo/play", entity_id: launcher, key: String(target.key), action });
+        await this._hass.callWS({ type: "bibliotheque/play", entity_id: launcher, key: String(target.key), action });
         status.textContent = action === "play" ? "Lecture lancée." : "Fiche ouverte sur l'appareil.";
         return;
       }
@@ -1191,16 +1191,14 @@ class JakeoCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("jakeo-card")) {
-  customElements.define("jakeo-card", JakeoCard);
+if (!customElements.get("bibliotheque-card")) {
+  customElements.define("bibliotheque-card", BibliothequeCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
-    type: "jakeo-card",
+    type: "bibliotheque-card",
     name: "Jakeo",
     description: "Mur d'affiches de vos films et séries",
     preview: false,
   });
-  // Ancien nom de la carte : les tableaux de bord existants continuent de s'afficher.
-  if (!customElements.get("bibliotheque-card")) customElements.define("bibliotheque-card", class extends JakeoCard {});
-  console.info(`%c JAKEO-CARD %c ${CARD_VERSION} `, "background:#3f51b5;color:#fff", "");
+  console.info(`%c BIBLIOTHEQUE-CARD %c ${CARD_VERSION} `, "background:#3f51b5;color:#fff", "");
 }
