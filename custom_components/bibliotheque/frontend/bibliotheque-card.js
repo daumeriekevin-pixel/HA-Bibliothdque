@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.7.0";
+const CARD_VERSION = "0.7.1";
 
 const STYLE = `
   :host { display: block; }
@@ -66,7 +66,7 @@ const STYLE = `
   .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px;
     margin: 0 2px 12px; padding: 8px 12px; border-radius: 10px; font-size: 13.5px;
     background: var(--secondary-background-color); color: var(--primary-text-color); }
-  .overlay { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.72);
+  .overlay { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.72);
     display: flex; align-items: center; justify-content: center; padding: 16px; }
   .sheet { background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
     border-radius: 14px; max-width: 640px; width: 100%; max-height: 90vh; overflow: auto;
@@ -106,7 +106,7 @@ const STYLE = `
     border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   /* Carrousel en vedette : l'affiche du centre de face, ses voisines inclinées. */
   .hero { position: relative; height: var(--hero-h, 400px); margin-bottom: 12px; border-radius: 22px;
-    overflow: hidden; color: #fff;
+    overflow: hidden; color: #fff; isolation: isolate; /* ses cartes restent sous la fiche */
     background: radial-gradient(60% 75% at 50% 45%, rgb(var(--glow, 150 90 30) / .55),
       rgb(var(--glow, 150 90 30) / .22) 45%, transparent 75%), linear-gradient(180deg, #17121a, #0e0c12); }
   .hero-title { position: absolute; left: 18px; top: 11px; font-size: 17px; font-weight: 500; }
