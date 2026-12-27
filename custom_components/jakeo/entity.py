@@ -6,13 +6,13 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import BibliothequeCoordinator
+from .coordinator import JakeoCoordinator
 
 
-class BibliothequeEntity(CoordinatorEntity[BibliothequeCoordinator]):
+class JakeoEntity(CoordinatorEntity[JakeoCoordinator]):
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: BibliothequeCoordinator, key: str) -> None:
+    def __init__(self, coordinator: JakeoCoordinator, key: str) -> None:
         super().__init__(coordinator)
         entry = coordinator.config_entry
         self._attr_translation_key = key

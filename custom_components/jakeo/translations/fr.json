@@ -25,7 +25,9 @@
       "no_path": "Choisissez au moins un dossier."
     },
     "abort": {
-      "already_configured": "Ces dossiers sont déjà configurés."
+      "already_configured": "Ces dossiers sont déjà configurés.",
+      "reprise_done": "Vos bibliothèques ont été reprises de l'ancienne intégration : {names}.",
+      "reprise_missing": "L'ancienne bibliothèque est introuvable."
     }
   },
   "options": {

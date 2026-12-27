@@ -1,6 +1,6 @@
 import pytest
 
-from custom_components.bibliotheque.scanner import clean_title, list_folders, scan_library
+from custom_components.jakeo.scanner import clean_title, list_folders, scan_library
 
 
 @pytest.mark.parametrize(
