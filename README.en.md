@@ -1,0 +1,159 @@
+<p align="center"><img src="custom_components/bibliotheque/brand/icon.png" width="96" alt=""></p>
+
+# Bibliothèque for Home Assistant
+
+[Français](README.md) · **English**
+
+Shows your films and series in Home Assistant by reading your NAS folders directly.
+No account or token to enter: only files, plus your local Plex for the posters.
+
+The setup screens are in English and French; the card itself is in French.
+
+- **Poster wall**: a dashboard card, registered automatically.
+- **Featured carousel**: what is in progress, otherwise the latest films added.
+- **Details sheet on tap**: summary, duration, rating, a series' episodes, "Play" button.
+- **Play on the TV**: through a Plex player, or through a Fire TV / Android TV.
+- **Playback bar**: pause, ±30 s, stop, mute, with the title now playing.
+- **New media detection**: one event per title, and a grouped summary per batch.
+- **Several folders** per library, ticked in a list.
+- **Sensors**: number of titles, latest addition, and a "Scan now" button.
+
+<p align="center"><img src="docs/carrousel-rendu.png" width="420" alt="The card with the carousel and three strips"></p>
+
+## Installation
+
+1. In Home Assistant: Settings → System → Storage → **Add network storage**
+   (usage "Media", SMB or NFS share of the NAS). The share appears under `/media/<name>`.
+2. In HACS / Marketplace: add this repository as a custom repository (type *Integration*),
+   install it, then restart Home Assistant.
+3. Settings → Devices & services → **Add integration** → "Bibliothèque".
+   Give a name, tick one or more folders, choose *Movies* or *Series*.
+
+Folders can be changed later with the integration's **Configure** button.
+Add the integration several times to get several libraries (films, series, cartoons…).
+
+## Card
+
+Three layouts: `grid` (grid with one tab per library), `row` (one scrolling strip) and
+`rows` (one strip per library, with a shared search). The card can also be set up from its
+visual editor.
+
+- **Search** across all libraries, sort by date added or release date, "Unwatched" filter.
+- **Carousel** (`hero`, in the `rows` layout): started titles, or failing that the twelve
+  latest films added. Tap a side poster to centre it; tap the centre one to open its sheet.
+- **Random**: suggests an unwatched title.
+- **Refresh**: Plex scans its folders, then the library is re-read.
+
+```yaml
+type: custom:bibliotheque-card
+title: Bibliothèque   # optional
+library: Films        # optional: a single library; empty = all, with tabs
+sort: recent          # recent (date added) | release (release date) | title
+show_sort: true       # "Latest additions / Latest releases" buttons
+show_resume: true     # rows: "Resume" strip (started films and episodes)
+show_random: true     # "Random" button (an unwatched title)
+sessions: sensor.plex_serveur   # title now playing, shown in the playback bar
+show_refresh: true    # "Refresh" button: Plex scans its folders, then everything is re-read
+show_player: true     # playback bar at the bottom: pause, ±30 s, stop, mute
+layout: grid          # grid | row (scrolling strip) | rows (one strip per library,
+                      #   with a shared search)
+hero: false           # rows: featured carousel (in progress, otherwise latest films)
+fit_height: false     # rows: size the posters to fit the screen height
+max: 60               # optional
+poster_width: 130     # minimum poster width, in px
+new_days: 7           # how long the "New" badge stays (0 = never)
+show_titles: true
+show_tabs: true
+show_search: true
+show_unseen: true     # "Unwatched" button
+# "Play" button (titles known to Plex):
+player: media_player.plex_tv            # media player from the Plex integration
+launcher: media_player.firetv           # optional: device to wake when Plex is closed
+launcher_source: com.plexapp.android    # app to open on it
+scan_button: button.plex_scan_clients   # optional: Plex "Scan clients" button
+```
+
+## Plex
+
+If the Plex integration is set up in Home Assistant, its connection is reused (nothing to
+enter). Each title is matched to its Plex entry by file name, then by title and year; series
+by folder name. Plex provides the poster, summary, duration, rating and "watched" status,
+re-read every 30 minutes. The option can be turned off in **Configure**.
+
+### Play on the TV
+
+The "Play" button uses the Plex player set in `player`. If that player is not available
+(recent versions of Plex for Android TV no longer advertise themselves as a player), the
+card goes through the `launcher` device, which must come from the **Android Debug Bridge**
+integration (Fire TV, Android TV): it opens Plex if needed, then starts the title.
+
+In that second case, playback starts from the beginning: the resume position is not passed on.
+
+## Folders to ignore
+
+In **Configure**, "Folders or files to ignore" accepts names (case-insensitive) and the
+`*` wildcard, for example `*Bumpers` or `Trivia`.
+
+## Posters
+
+Two sources, in this order:
+
+1. **Images next to the videos** (table below).
+2. **Plex**, for titles with no local image. Each poster is downloaded once, in a small
+   size, to `/config/.bibliotheque_affiches`, and stays displayed if Plex is stopped.
+
+Recognised local images:
+
+| Case | Recognised files (`.jpg`, `.jpeg`, `.png`, `.webp`) |
+|---|---|
+| Film | `<film name>-poster.jpg` or `<film name>.jpg` |
+| Film alone in its folder | also `poster.jpg`, `folder.jpg`, `cover.jpg`, `movie.jpg` |
+| Series | `poster.jpg`, `folder.jpg`, `cover.jpg` in the series folder |
+
+With no image and no match in Plex, the card shows a coloured tile with the title.
+
+## Automation
+
+The `bibliotheque_nouveau_media` event carries `library`, `type` (`film`, `serie`, `episode`),
+`title`, `year`, `path`, `episodes` and `poster`.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: bibliotheque_nouveau_media
+actions:
+  - action: notify.notify
+    data:
+      message: "New in {{ trigger.event.data.library }}: {{ trigger.event.data.title }}"
+```
+
+`poster` is a relative address, usable as the image of a mobile app notification; it is
+empty if Plex does not know the file yet.
+
+Content already present at the first scan of a folder is not announced. If the NAS is off,
+the sensors become "unavailable" and nothing is announced when it comes back.
+
+## Grouped summary of new media
+
+Besides `bibliotheque_nouveau_media` (one event per title), the integration sends
+`bibliotheque_nouveautes` once per batch of additions, after 90 seconds without a new one.
+Its data: `count`, `title`, `message`, `poster`, `libraries` and `items`. One notification
+is then enough; `title` and `message` are written in French.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: bibliotheque_nouveautes
+actions:
+  - action: notify.mobile_app_my_phone
+    data:
+      title: "{{ trigger.event.data.title }}"
+      message: "{{ trigger.event.data.message }}"
+```
+
+## Tests
+
+```
+pip install pytest-homeassistant-custom-component Pillow
+pytest
+```
