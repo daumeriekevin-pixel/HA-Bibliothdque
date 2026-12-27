@@ -20,7 +20,7 @@ class BibliothequeEntity(CoordinatorEntity[BibliothequeCoordinator]):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Bibliothèque",
+            manufacturer="Jakeo",
             model=", ".join(coordinator.paths),
             entry_type=DeviceEntryType.SERVICE,
         )

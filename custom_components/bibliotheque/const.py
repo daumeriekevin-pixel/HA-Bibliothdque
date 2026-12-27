@@ -1,7 +1,7 @@
-"""Constantes de l'intégration Bibliothèque."""
+"""Constantes de l'intégration Jakeo."""
 
 DOMAIN = "bibliotheque"
-VERSION = "0.7.3"
+VERSION = "0.7.4"
 
 CONF_PATHS = "paths"
 CONF_KIND = "kind"
