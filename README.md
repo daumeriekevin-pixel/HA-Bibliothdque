@@ -1,12 +1,22 @@
+<p align="center"><img src="custom_components/bibliotheque/brand/icon.png" width="96" alt=""></p>
+
 # Bibliothèque pour Home Assistant
+
+**Français** · [English](README.en.md)
 
 Affiche vos films et séries dans Home Assistant en lisant directement les dossiers de votre NAS.
 Aucun compte ni jeton à saisir : uniquement des fichiers, et votre Plex local pour les affiches.
 
 - **Mur de jaquettes** : une carte de tableau de bord, enregistrée automatiquement.
-- **Détection des nouveautés** : chaque nouveau film déclenche l'événement `bibliotheque_nouveau_media`.
+- **Carrousel en vedette** : les lectures en cours, sinon les derniers films ajoutés.
+- **Fiche au toucher** : résumé, durée, note, épisodes d'une série, bouton « Lire ».
+- **Lecture sur la télé** : par un lecteur Plex, ou par une Fire TV / Android TV.
+- **Barre de lecture** : pause, ±30 s, stop, muet, avec le titre en cours.
+- **Détection des nouveautés** : un événement par titre, et un résumé groupé par lot.
 - **Plusieurs dossiers** par bibliothèque, à cocher dans une liste.
 - **Capteurs** : nombre de titres, dernier ajout, et un bouton « Scanner maintenant ».
+
+<p align="center"><img src="docs/carrousel-rendu.png" width="420" alt="La carte avec le carrousel et trois bandes"></p>
 
 ## Installation
 
@@ -22,8 +32,15 @@ Ajoutez l'intégration plusieurs fois pour avoir plusieurs bibliothèques (Films
 
 ## Carte
 
-Onglets par bibliothèque, recherche, filtre « Non vus », et une fiche au toucher
-(résumé, durée, note, bouton « Lire »).
+Trois présentations : `grid` (grille avec onglets par bibliothèque), `row` (une bande
+défilante) et `rows` (une bande par bibliothèque, avec une recherche commune). La carte se
+règle aussi depuis son éditeur visuel.
+
+- **Recherche** dans toutes les bibliothèques, tri par date d'ajout ou de sortie, filtre « Non vus ».
+- **Carrousel** (`hero`, en présentation `rows`) : les titres commencés, ou à défaut les douze
+  derniers films ajoutés. Toucher une affiche voisine la centre ; toucher celle du centre ouvre sa fiche.
+- **Au hasard** : propose un titre non vu.
+- **Actualiser** : Plex analyse ses dossiers, puis la bibliothèque est relue.
 
 ```yaml
 type: custom:bibliotheque-card
@@ -60,6 +77,15 @@ Si l'intégration Plex est configurée dans Home Assistant, sa connexion est ré
 (rien à saisir). Chaque titre est associé à sa fiche Plex par nom de fichier, puis par titre
 et année ; les séries par nom de dossier. Plex fournit l'affiche, le résumé, la durée, la note
 et le statut « vu », relus toutes les 30 minutes. L'option se désactive dans **Configurer**.
+
+### Lecture sur la télé
+
+Le bouton « Lire » utilise le lecteur Plex indiqué dans `player`. Si ce lecteur n'est pas
+disponible (les versions récentes de Plex pour Android TV ne s'annoncent plus comme lecteur),
+la carte passe par l'appareil `launcher`, qui doit venir de l'intégration **Android Debug
+Bridge** (Fire TV, Android TV) : elle ouvre Plex si besoin, puis lance le titre.
+
+Dans ce second cas, la lecture démarre au début : la position de reprise n'est pas transmise.
 
 ## Dossiers à ignorer
 
@@ -106,13 +132,6 @@ mobile ; elle est vide si Plex ne connaît pas encore le fichier.
 Le contenu déjà présent lors du premier scan d'un dossier n'est pas annoncé. Si le NAS est
 éteint, les capteurs passent « indisponible » et rien n'est annoncé à son retour.
 
-## Tests
-
-```
-pip install pytest-homeassistant-custom-component Pillow
-pytest
-```
-
 ## Résumé groupé des nouveautés
 
 En plus de `bibliotheque_nouveau_media` (un événement par titre), l'intégration
@@ -129,4 +148,11 @@ actions:
     data:
       title: "{{ trigger.event.data.title }}"
       message: "{{ trigger.event.data.message }}"
+```
+
+## Tests
+
+```
+pip install pytest-homeassistant-custom-component Pillow
+pytest
 ```
