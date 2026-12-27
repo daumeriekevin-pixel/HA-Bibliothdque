@@ -24,7 +24,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_NOW, SIGNAL_UPDATED, VERSION
 from .now import watcher
-from .youtube import async_feed, async_set_seen, thumbnail
+from .youtube import async_feed, async_set_seen, async_thumbnail
 from .plex import async_download_poster, async_refresh_libraries, async_view_offset, plex_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -226,12 +226,12 @@ async def ws_youtube_seen(
     connection.send_result(msg["id"], {"changed": changed})
 
 
-def _now_picture(hass: HomeAssistant, now: dict[str, Any] | None) -> str | None:
+async def _now_picture(hass: HomeAssistant, now: dict[str, Any] | None) -> str | None:
     """Image de ce qui joue : la vignette de la vidéo, sinon l'affiche du film ou de la série."""
     if not now:
         return None
     if "youtube" in now["app"]:
-        return thumbnail(hass, now["title"], now["artist"])
+        return await async_thumbnail(hass, now["title"], now["artist"])
     wanted = {text.casefold() for text in (now["title"], now["artist"]) if text}
     for coordinator in _coordinators(hass):
         for item in coordinator.as_dict()["items"]:
@@ -249,6 +249,7 @@ async def ws_now(
 ) -> None:
     """Ce que joue un appareil Android TV / Fire TV, puis à nouveau à chaque relecture."""
     watch = watcher(hass)
+    watch.resolver = _now_picture
     entity_id = msg["entity_id"]
     if not watch.supported(entity_id):
         connection.send_error(msg["id"], "not_supported", "Cet appareil ne vient pas de l'intégration Android TV.")
@@ -257,9 +258,7 @@ async def ws_now(
     @callback
     def _send(changed: str | None = None) -> None:
         if changed in (None, entity_id):
-            payload = watch.payload(entity_id)
-            payload["picture"] = _now_picture(hass, payload["now"])
-            connection.send_message(websocket_api.event_message(msg["id"], payload))
+            connection.send_message(websocket_api.event_message(msg["id"], watch.payload(entity_id)))
 
     disconnect = async_dispatcher_connect(hass, SIGNAL_NOW, _send)
 

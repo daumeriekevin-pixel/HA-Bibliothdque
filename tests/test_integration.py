@@ -887,8 +887,31 @@ async def test_now_playing(hass, tmp_path, hass_ws_client, aioclient_mock):
     film = {"app": "com.plexapp.android", "title": "dune", "artist": None}
     coordinator = api._coordinators(hass)[0]
     expected = coordinator.as_dict()["items"][0]["poster"]
-    assert expected and api._now_picture(hass, film) == expected
-    assert api._now_picture(hass, {**film, "title": "Inconnu"}) is None
+    assert expected and await api._now_picture(hass, film) == expected
+    assert await api._now_picture(hass, {**film, "title": "Inconnu"}) is None
+
+    # Vidéo hors du fil : cherchée une seule fois avec le compte de l'intégration YouTube.
+    from custom_components.jakeo.youtube import SEARCH_URL
+
+    hass.config_entries.async_update_entry(account, data={"token": {"access_token": "jeton"}})
+    aioclient_mock.get(SEARCH_URL, json={"items": [
+        {"id": {"videoId": "zzzzzzzzzz1"}, "snippet": {"channelTitle": "Une autre"}},
+        {"id": {"videoId": "zzzzzzzzzz2"}, "snippet": {"channelTitle": "Chaîne B"}},
+    ]})
+    old = {"app": "com.amazon.firetv.youtube", "title": "Ancienne", "artist": "Chaîne B"}
+    calls = aioclient_mock.call_count
+    assert await api._now_picture(hass, old) == "https://i.ytimg.com/vi/zzzzzzzzzz2/mqdefault.jpg"
+    assert await api._now_picture(hass, old) == "https://i.ytimg.com/vi/zzzzzzzzzz2/mqdefault.jpg"
+    assert aioclient_mock.call_count == calls + 1
+    assert aioclient_mock.mock_calls[-1][3]["Authorization"] == "Bearer jeton"
+    # Introuvable, mais d'une chaîne suivie : l'image de la chaîne.
+    registry.async_get_or_create(
+        "sensor", "youtube", f"{account.entry_id}_{one}_subscribers", config_entry=account
+    )
+    sensor = registry.async_get_entity_id("sensor", "youtube", f"{account.entry_id}_{one}_subscribers")
+    hass.states.async_set(sensor, "1", {"entity_picture": "https://yt3.example/a.jpg"})
+    lost = {"app": "com.amazon.firetv.youtube", "title": "Perdue", "artist": "Chaîne A"}
+    assert await api._now_picture(hass, lost) == "https://yt3.example/a.jpg"
 
     # Sans carte ouverte ni vidéo suivie, l'appareil n'est plus relu.
     hass.states.async_set(tv, "playing", {"app_id": "com.amazon.firetv.youtube"})
