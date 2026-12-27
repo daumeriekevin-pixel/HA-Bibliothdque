@@ -11,7 +11,7 @@ from homeassistant.config_entries import SOURCE_USER
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.bibliotheque.const import DOMAIN, EVENT_NEW_MEDIA
+from custom_components.jakeo.const import DOMAIN, EVENT_NEW_MEDIA
 
 
 def touch(path, data=b"x"):
@@ -62,7 +62,7 @@ async def test_full(hass, tmp_path, hass_ws_client, hass_client_no_auth):
     assert again["type"] == "abort"
 
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "bibliotheque/subscribe"})
+    await ws.send_json({"id": 1, "type": "jakeo/subscribe"})
     assert (await ws.receive_json())["success"]
     payload = (await ws.receive_json())["event"]
     items = {i["title"]: i for i in payload["libraries"][0]["items"]}
@@ -228,7 +228,7 @@ async def test_plex_posters(hass, tmp_path, hass_ws_client, hass_client_no_auth,
     entry = (await _create(hass, tmp_path))["result"]
 
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "bibliotheque/subscribe"})
+    await ws.send_json({"id": 1, "type": "jakeo/subscribe"})
     await ws.receive_json()
     items = {i["title"]: i for i in (await ws.receive_json())["event"]["libraries"][0]["items"]}
     assert items["Inconnu"]["poster"] is None
@@ -239,11 +239,11 @@ async def test_plex_posters(hass, tmp_path, hass_ws_client, hass_client_no_auth,
     assert items["Dune"]["released"] == "2021-09-15"
     assert items["Astérix & Obélix"]["released"] == "2023" and items["Inconnu"]["released"] is None
     assert "watched" not in items["Inconnu"]
-    await ws.send_json({"id": 2, "type": "bibliotheque/details", "entry_id": entry.entry_id, "item_id": items["Dune"]["id"]})
+    await ws.send_json({"id": 2, "type": "jakeo/details", "entry_id": entry.entry_id, "item_id": items["Dune"]["id"]})
     detail = (await ws.receive_json())["result"]
     assert (detail["plex_key"], detail["minutes"], detail["rating"], detail["genres"], detail["summary"]) == (
         "101", 155, 8.3, ["Science-fiction"], "Sur Arrakis…")
-    await ws.send_json({"id": 3, "type": "bibliotheque/details", "entry_id": entry.entry_id, "item_id": "nope"})
+    await ws.send_json({"id": 3, "type": "jakeo/details", "entry_id": entry.entry_id, "item_id": "nope"})
     assert (await ws.receive_json())["success"] is False
 
     client = await hass_client_no_auth()
@@ -332,7 +332,7 @@ async def test_non_utf8_names(hass, tmp_path, hass_ws_client, aioclient_mock):
     assert hass.states.get("sensor.films_latest_addition").state == "Irréductible"
     assert hass.states.get("sensor.films_latest_addition").attributes["fichier"].endswith("Irréductible (2022).mkv")
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "bibliotheque/subscribe"})
+    await ws.send_json({"id": 1, "type": "jakeo/subscribe"})
     await ws.receive_json()
     item = (await ws.receive_json())["event"]["libraries"][0]["items"][0]
     assert item["title"] == "Irréductible" and item["poster"]  # retrouvé dans Plex par nom de fichier
@@ -363,7 +363,7 @@ async def test_old_store_and_new_film_poster(hass, tmp_path, hass_storage, aiocl
     ])
     events = async_capture_events(hass, EVENT_NEW_MEDIA)
     entry = (await _create(hass, tmp_path))["result"]
-    key = f"bibliotheque.{entry.entry_id}"
+    key = f"jakeo.{entry.entry_id}"
     await hass.config_entries.async_unload(entry.entry_id)
     stored = hass_storage[key]["data"]
     stored["plex"] = {item_id: meta["thumb"] for item_id, meta in stored["plex"].items()}
@@ -402,7 +402,7 @@ async def test_series_split_in_several_folders(hass, tmp_path, aioclient_mock):
 
 async def test_resume_episodes_and_summary(hass, tmp_path, hass_ws_client, aioclient_mock):
     """Lecture commencée, liste des épisodes et résumé groupé des nouveautés."""
-    from custom_components.bibliotheque.const import EVENT_SUMMARY, SUMMARY_DELAY
+    from custom_components.jakeo.const import EVENT_SUMMARY, SUMMARY_DELAY
 
     _plex_entry(hass)
     films, series = tmp_path / "films", tmp_path / "series"
@@ -437,7 +437,7 @@ async def test_resume_episodes_and_summary(hass, tmp_path, hass_ws_client, aiocl
     assert nord["resume"] == {"key": "72", "label": "S01E02", "progress": 0.6, "left": 20, "viewed": 99}
 
     client = await hass_ws_client(hass)
-    await client.send_json({"id": 1, "type": "bibliotheque/details", "entry_id": show.entry_id, "item_id": nord["id"]})
+    await client.send_json({"id": 1, "type": "jakeo/details", "entry_id": show.entry_id, "item_id": nord["id"]})
     detail = (await client.receive_json())["result"]
     assert [e["label"] for e in detail["episode_list"]] == ["S01E01", "S01E02", "S01E03"]
     assert [e["watched"] for e in detail["episode_list"]] == [True, False, False]
@@ -462,7 +462,7 @@ async def test_resume_episodes_and_summary(hass, tmp_path, hass_ws_client, aiocl
 
 async def test_refresh_button(hass, tmp_path, hass_ws_client, aioclient_mock):
     """« Actualiser » : Plex analyse, nos dossiers sont relus, puis les fiches Plex."""
-    from custom_components.bibliotheque.const import PLEX_RESCAN
+    from custom_components.jakeo.const import PLEX_RESCAN
 
     _plex_entry(hass)
     touch(tmp_path / "Dune (2021).mkv")
@@ -478,7 +478,7 @@ async def test_refresh_button(hass, tmp_path, hass_ws_client, aioclient_mock):
     _mock_plex(aioclient_mock, movies)
     aioclient_mock.get(f"{PLEX}/library/sections/all/refresh", text="")
     client = await hass_ws_client(hass)
-    await client.send_json({"id": 1, "type": "bibliotheque/refresh"})
+    await client.send_json({"id": 1, "type": "jakeo/refresh"})
     assert (await client.receive_json())["result"] == {"plex": True, "wait": PLEX_RESCAN}
     assert any(str(call[1]).endswith("/library/sections/all/refresh") for call in aioclient_mock.mock_calls)
     assert hass.states.get("sensor.films_titles").state == "2"  # dossiers relus tout de suite
@@ -499,19 +499,70 @@ async def test_play_on_tv(hass, tmp_path, hass_ws_client, aioclient_mock):
     calls = async_mock_service(hass, "androidtv", "adb_command")
     client = await hass_ws_client(hass)
 
-    await client.send_json({"id": 1, "type": "bibliotheque/subscribe"})
+    await client.send_json({"id": 1, "type": "jakeo/subscribe"})
     await client.receive_json()
     assert (await client.receive_json())["event"]["plex_server"] == "abc123def456"
 
-    await client.send_json({"id": 2, "type": "bibliotheque/play", "entity_id": "media_player.tv", "key": "42"})
+    await client.send_json({"id": 2, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "42"})
     assert (await client.receive_json())["success"]
     assert calls[0].data == {
         "entity_id": "media_player.tv",
         "command": "am start -a android.intent.action.VIEW -p com.plexapp.android -d "
         "'plex://watch/video?uri=server%3A%2F%2Fabc123def456%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F42'",
     }
-    await client.send_json({"id": 3, "type": "bibliotheque/play", "entity_id": "media_player.tv", "key": "7", "action": "details_tv"})
+    await client.send_json({"id": 3, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "7", "action": "details_tv"})
     assert (await client.receive_json())["result"]["uri"] == "plex://libraries/abc123def456/unmatched/tv/%2Flibrary%2Fmetadata%2F7"
     # Une clé qui n'est pas un nombre ne part jamais vers l'appareil.
-    await client.send_json({"id": 4, "type": "bibliotheque/play", "entity_id": "media_player.tv", "key": "1'; reboot; '"})
+    await client.send_json({"id": 4, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "1'; reboot; '"})
     assert not (await client.receive_json())["success"] and len(calls) == 2
+
+
+async def test_reprise_from_former_domain(hass, tmp_path, hass_storage):
+    """Une bibliothèque de l'ancien domaine est recréée avec son historique."""
+    import os
+    import shutil
+
+    from custom_components.jakeo.scanner import scan_library
+
+    touch(tmp_path / "Avatar.avi")
+    [item] = scan_library([str(tmp_path)], "films", [])
+    old = MockConfigEntry(
+        domain="bibliotheque", title="Films", unique_id=str(tmp_path),
+        data={"kind": "films", "token": "jeton"},
+        options={"paths": [str(tmp_path)], "scan_interval": 7, "plex_posters": False, "exclude": ["Trivia"]},
+    )
+    old.add_to_hass(hass)
+    hass_storage[f"bibliotheque.{old.entry_id}"] = {
+        "version": 1, "key": f"bibliotheque.{old.entry_id}",
+        "data": {"known": {item.id: {"n": 1, "seen": 1234.0, "root": str(tmp_path)}}, "roots": [str(tmp_path)]},
+    }
+    posters = hass.config.path(".bibliotheque_affiches", old.entry_id)
+    touch(__import__("pathlib").Path(posters) / "avatar-abc.jpg")
+    events = async_capture_events(hass, EVENT_NEW_MEDIA)
+    try:
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert result["type"] == "abort" and result["reason"] == "reprise_done"
+
+        assert hass.config_entries.async_entries("bibliotheque") == []
+        [entry] = hass.config_entries.async_entries(DOMAIN)
+        assert entry.title == "Films"
+        assert entry.data["token"] == "jeton" and entry.data["reprise"] == old.entry_id
+        assert entry.options == {"paths": [str(tmp_path)], "scan_interval": 7, "plex_posters": False, "exclude": ["Trivia"]}
+        assert hass.states.get("sensor.films_titles").state == "1"
+        assert events == []  # rien n'est annoncé comme nouveau
+
+        # L'historique suit : les dates d'ajout d'origine et les affiches déjà téléchargées.
+        kept = hass_storage[f"jakeo.{entry.entry_id}"]["data"]["known"]
+        assert kept[item.id]["seen"] == 1234.0
+        assert entry.runtime_data.added(item) == 1234.0
+        assert f"jakeo.reprise.{old.entry_id}" not in hass_storage
+        assert os.path.isfile(hass.config.path(".jakeo_affiches", entry.entry_id, "avatar-abc.jpg"))
+        assert not os.path.exists(hass.config.path(".jakeo_affiches", f"reprise-{old.entry_id}"))
+
+        # Une fois la reprise faite, on ajoute une bibliothèque comme d'habitude.
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+        assert result["type"] == "form"
+    finally:
+        shutil.rmtree(hass.config.path(".bibliotheque_affiches"), ignore_errors=True)
+        shutil.rmtree(hass.config.path(".jakeo_affiches"), ignore_errors=True)
