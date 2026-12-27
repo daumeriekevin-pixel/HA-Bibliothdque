@@ -77,6 +77,7 @@ show_unseen: true     # bouton « Non vus »
 player: media_player.plex_tv            # lecteur de l'intégration Plex
 launcher: media_player.firetv           # facultatif : appareil à allumer si Plex est fermé
 launcher_source: com.plexapp.android    # application à y ouvrir
+volume: media_player.home_cinema        # facultatif : appareil du son, pour le volume de la barre
 scan_button: button.plex_scan_clients   # facultatif : bouton Plex « Scanner les clients »
 ```
 
@@ -123,6 +124,7 @@ days: 30                             # carrousel et « Abonnements » : derniers
 video_width: 205                     # largeur d'une vignette, en pixels
 hero: true                           # carrousel des dernières vidéos
 player: media_player.plex_…          # facultatif : le lecteur Plex, comme sur la carte des jaquettes
+volume: media_player.home_cinema     # facultatif : appareil du son, pour le volume de la barre
 ```
 
 ## Lecture en cours
@@ -134,6 +136,10 @@ affichée. C'est une simple lecture : rien n'est lancé ni interrompu.
 - La barre de lecture est la même sur les deux cartes : elle montre ce qui joue sur la télé,
   film, épisode ou vidéo YouTube, même lancé à la télécommande, avec sa miniature. Donnez les mêmes `launcher` et
   `player` aux deux cartes.
+- Avec l'option `volume`, la barre porte un bouton de son : il ouvre une petite fenêtre avec le
+  curseur de volume, son pourcentage et le muet. Choisissez l'appareil qui sort le son chez
+  vous (enceintes, ampli, barre de son, télé) : tout lecteur multimédia qui sait régler son
+  volume convient. Sans cette option, la barre garde le bouton muet de l'appareil qui joue.
 - L'affiche ou la vignette de ce qui joue porte « En lecture » ou « En pause ».
 - Une vidéo YouTube regardée au moins trois minutes sur la télé, puis quittée, devient « vue » :
   elle sort du carrousel et de la bande « Abonnements ». Le bouton « Vues » les réaffiche ; la

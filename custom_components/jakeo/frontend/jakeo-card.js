@@ -105,6 +105,19 @@ const STYLE = `
     background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   .now.pic { padding-left: 9px; }
+  /* Volume : petite fenêtre accrochée à la barre, au-dessus de son bouton. */
+  .vol { position: fixed; bottom: 80px; z-index: 6; box-sizing: border-box; width: 300px; max-width: calc(100vw - 20px);
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px;
+    background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
+    border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  .vol::after { content: ""; position: absolute; bottom: -7px; left: var(--tip, 50%); width: 12px; height: 12px;
+    margin-left: -6px; transform: rotate(45deg); background: inherit;
+    border-right: 1px solid var(--divider-color, #444); border-bottom: 1px solid var(--divider-color, #444); }
+  .vol .name { position: absolute; top: -9px; left: 14px; padding: 0 6px; font-size: 11px; border-radius: 6px;
+    background: var(--card-background-color, #1c1c1c); color: var(--secondary-text-color); }
+  .vol input { flex: 1; min-width: 0; height: 28px; accent-color: var(--primary-color); }
+  .vol .pct { width: 44px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .key.on { border-color: var(--primary-color); color: var(--primary-color); }
   .now .mini { height: 44px; width: auto; max-width: 80px; flex: none; object-fit: cover;
     border-radius: 20px 8px 8px 20px; background: #000; }
   /* Carrousel en vedette : l'affiche du centre de face, ses voisines inclinées. */
@@ -256,6 +269,7 @@ class JakeoCard extends HTMLElement {
         { name: "player", selector: { entity: { domain: "media_player", integration: "plex" } } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "launcher_source", selector: { text: {} } },
+        { name: "volume", selector: { entity: { domain: "media_player" } } },
         { name: "scan_button", selector: { entity: { domain: "button", integration: "plex" } } },
         { name: "sessions", selector: { entity: { domain: "sensor", integration: "plex" } } },
       ],
@@ -282,6 +296,7 @@ class JakeoCard extends HTMLElement {
           player: "Lecteur Plex pour le bouton « Lire »",
           launcher: "Appareil à allumer si le lecteur Plex est fermé",
           launcher_source: "Application à ouvrir sur cet appareil",
+          volume: "Appareil du son (enceintes, ampli, télé) pour le volume de la barre de lecture",
           scan_button: "Bouton Plex « Scanner les clients »",
           sessions: "Capteur du serveur Plex (titre en cours dans la barre de lecture)",
         })[schema.name],
@@ -373,6 +388,9 @@ class JakeoCard extends HTMLElement {
     window.removeEventListener("resize", this._onResize);
     clearInterval(this._tick);
     this._tick = null;
+    if (this._volAway) document.removeEventListener("pointerdown", this._volAway, true);
+    this._volAway = null;
+    this._volOpen = false;
     if (this._nowUnsub) {
       this._nowUnsub.then((unsub) => unsub()).catch(() => {});
       this._nowUnsub = null;
@@ -495,7 +513,9 @@ class JakeoCard extends HTMLElement {
     this._now = el("div", "now");
     this._now.style.display = "none";
     this._nowSig = null;
-    card.append(this._banner, this._header, this._toolbar, this._body, this._now);
+    this._vol = el("div", "vol");
+    this._vol.style.display = "none";
+    card.append(this._banner, this._header, this._toolbar, this._body, this._now, this._vol);
     this._card = card;
     this._refresh();
   }
@@ -925,7 +945,8 @@ class JakeoCard extends HTMLElement {
       this._tick = null;
     } else {
       const a = st.attributes;
-      const sig = [this._nowPicture(st), this._sessionTitle(), st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
+      const sound = this._volumeState();
+      const sig = [sound && sound.entity_id, sound && sound.attributes.is_volume_muted, this._volOpen, this._nowPicture(st), this._sessionTitle(), st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
       if (sig !== this._nowSig) {
         this._nowSig = sig;
         this._drawNow(st);
@@ -937,8 +958,94 @@ class JakeoCard extends HTMLElement {
       this._now.style.width = `${width}px`;
       if (!this._tick && this.isConnected) this._tick = setInterval(() => this._tickNow(), 1000);
     }
+    this._updateVolume(st);
     this._body.style.paddingBottom = st ? "80px" : "";
     if (!!st !== was && this._config.layout === "rows" && this._config.fit_height) this._renderGrid();
+  }
+
+  /* Appareil choisi pour le son (enceintes, ampli, télé…), s'il sait régler son volume. */
+  _volumeState() {
+    const st = this._config.volume && this._hass && this._hass.states[this._config.volume];
+    if (!st || st.state === "unavailable" || !((st.attributes.supported_features || 0) & 4)) return null;
+    return st;
+  }
+
+  /* Fenêtre du volume : un curseur et son pourcentage, accrochés au bouton de la barre. */
+  _updateVolume(playing) {
+    const sound = playing && this._volOpen ? this._volumeState() : null;
+    if (!sound) {
+      this._vol.style.display = "none";
+      if (!playing) this._volOpen = false;
+      if (this._volAway) {
+        document.removeEventListener("pointerdown", this._volAway, true);
+        this._volAway = null;
+      }
+      return;
+    }
+    const a = sound.attributes;
+    if (this._volFor !== sound.entity_id) {
+      this._volFor = sound.entity_id;
+      const call = (service, data) => this._hass.callService("media_player", service, { entity_id: this._volFor, ...data }).catch(() => {});
+      const name = el("div", "name");
+      const slider = el("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.step = "1";
+      slider.setAttribute("aria-label", "Volume");
+      const pct = el("div", "pct");
+      const send = () => {
+        clearTimeout(this._volTimer);
+        this._volTimer = null;
+        this._volSent = Date.now();
+        call("volume_set", { volume_level: Number(slider.value) / 100 });
+      };
+      slider.addEventListener("input", () => {
+        pct.textContent = `${slider.value} %`;
+        this._volHeld = true;
+        // Pendant le glissement, un envoi au plus toutes les 400 ms.
+        if (!this._volTimer) this._volTimer = setTimeout(send, 400);
+      });
+      slider.addEventListener("change", () => {
+        this._volHeld = false;
+        send();
+      });
+      const mute = el("button", "key");
+      mute.addEventListener("click", () => {
+        const now = this._volumeState();
+        if (now) call("volume_mute", { is_volume_muted: !now.attributes.is_volume_muted });
+      });
+      this._volParts = { name, slider, pct, mute };
+      this._vol.replaceChildren(name, mute, slider, pct);
+    }
+    const { name, slider, pct, mute } = this._volParts;
+    name.textContent = a.friendly_name || sound.entity_id;
+    mute.style.display = (a.supported_features || 0) & 8 ? "" : "none";
+    mute.textContent = a.is_volume_muted ? "🔇" : "🔊";
+    mute.title = a.is_volume_muted ? "Remettre le son" : "Couper le son";
+    // Le curseur suit l'appareil, sauf pendant qu'on le tient ou juste après un envoi.
+    if (!this._volHeld && Date.now() - (this._volSent || 0) > 2500 && typeof a.volume_level === "number") {
+      slider.value = String(Math.round(a.volume_level * 100));
+      pct.textContent = `${slider.value} %`;
+    } else if (!pct.textContent) pct.textContent = `${slider.value} %`;
+    this._vol.style.display = "";
+    // Placée au-dessus du bouton, sans sortir de l'écran ; la pointe vise le bouton.
+    const button = this._now.querySelector(".volkey");
+    const at = button ? button.getBoundingClientRect() : this._now.getBoundingClientRect();
+    const middle = at.left + at.width / 2;
+    const width = this._vol.getBoundingClientRect().width;
+    const left = Math.max(10, Math.min(window.innerWidth - width - 10, middle - width + 40));
+    this._vol.style.left = `${left}px`;
+    this._vol.style.setProperty("--tip", `${Math.max(18, Math.min(width - 18, middle - left))}px`);
+    if (!this._volAway) {
+      this._volAway = (ev) => {
+        const path = ev.composedPath();
+        if (path.includes(this._vol) || path.some((node) => node.classList && node.classList.contains("volkey"))) return;
+        this._volOpen = false;
+        this._updateNow();
+      };
+      document.addEventListener("pointerdown", this._volAway, true);
+    }
   }
 
   /* Miniature de ce qui joue : celle que l'intégration a trouvée, sinon celle du lecteur. */
@@ -976,7 +1083,16 @@ class JakeoCard extends HTMLElement {
     else key("▶", "Lecture", () => call(features & 16384 ? "media_play" : "media_play_pause"), true);
     if (seekable) key("+30", "Avancer de 30 secondes", seek(30));
     if (features & 4096) key("■", "Arrêter", () => call("media_stop"));
-    if (features & 8) key(a.is_volume_muted ? "🔇" : "🔊", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
+    const sound = this._volumeState();
+    if (sound) {
+      key(sound.attributes.is_volume_muted ? "🔇" : "🔊", `Volume · ${sound.attributes.friendly_name || sound.entity_id}`, (ev) => {
+        ev.stopPropagation();
+        this._volOpen = !this._volOpen;
+        this._updateNow();
+      });
+      keys.lastChild.classList.add("volkey");
+      if (this._volOpen) keys.lastChild.classList.add("on");
+    } else if (features & 8) key(a.is_volume_muted ? "🔇" : "🔊", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
     const parts = [what, keys];
     const picture = this._nowPicture(st);
     if (picture) {
@@ -1355,6 +1471,7 @@ class JakeoYoutubeCard extends JakeoCard {
         { name: "show_player", selector: { boolean: {} } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "app", selector: { text: {} } },
+        { name: "volume", selector: { entity: { domain: "media_player" } } },
       ],
       computeLabel: (schema) =>
         ({
@@ -1369,6 +1486,7 @@ class JakeoYoutubeCard extends JakeoCard {
           show_player: "Afficher la barre de lecture",
           launcher: "Appareil Android TV / Fire TV pour « Lire sur la télé »",
           app: "Application YouTube de cet appareil",
+          volume: "Appareil du son (enceintes, ampli, télé) pour le volume de la barre de lecture",
         })[schema.name],
     };
   }
@@ -1477,7 +1595,9 @@ class JakeoYoutubeCard extends JakeoCard {
     this._now = el("div", "now");
     this._now.style.display = "none";
     this._nowSig = null;
-    card.append(this._banner, this._header, this._toolbar, this._body, this._now);
+    this._vol = el("div", "vol");
+    this._vol.style.display = "none";
+    card.append(this._banner, this._header, this._toolbar, this._body, this._now, this._vol);
     this._card = card;
     this._refresh();
   }
