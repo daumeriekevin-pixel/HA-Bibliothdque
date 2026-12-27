@@ -32,6 +32,7 @@ FEED_TIMEOUT = 15
 FEED_PARALLEL = 6
 SEEN_AFTER = 180  # secondes de lecture au-delà desquelles une vidéo quittée est « vue »
 SEEN_KEEP = 120 * 86400  # les vidéos vues sont oubliées au bout de quatre mois
+SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 CHANNEL_ID = re.compile(r"UC[0-9A-Za-z_-]{22}")
 VIDEO_ID = re.compile(r"[0-9A-Za-z_-]{11}")
 _NS = {
@@ -199,10 +200,61 @@ async def async_set_seen(hass: HomeAssistant, video_id: str, seen: bool) -> bool
     return True
 
 
-def thumbnail(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
-    """Vignette de la vidéo qui porte ce titre, si elle est dans le fil."""
-    video_id = _find(hass, title, artist)
-    return f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg" if video_id else None
+async def async_thumbnail(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
+    """Image de la vidéo qui porte ce titre : sa vignette, sinon l'image de sa chaîne."""
+    video_id = _find(hass, title, artist) or await _search(hass, title, artist)
+    if video_id:
+        return f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg"
+    if artist:
+        for account in accounts(hass):
+            for channel in account["channels"]:
+                if channel["title"] == artist and channel.get("picture"):
+                    return channel["picture"]
+    return None
+
+
+async def _search(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
+    """Cherche une vidéo hors du fil avec le compte de l'intégration YouTube.
+
+    Une recherche par vidéo, retenue ensuite : le quota de l'API en permet une centaine par jour.
+    """
+    found: dict[tuple[str, str | None], str | None] = hass.data.setdefault(f"{DOMAIN}_youtube_search", {})
+    key = (title, artist)
+    if key in found:
+        return found[key]
+    video_id = None
+    session = async_get_clientsession(hass)
+    for entry in hass.config_entries.async_entries("youtube"):
+        token = (entry.data.get("token") or {}).get("access_token")
+        if entry.disabled_by is not None or not token:
+            continue
+        try:
+            async with asyncio.timeout(FEED_TIMEOUT):
+                response = await session.get(
+                    SEARCH_URL,
+                    params={"part": "snippet", "type": "video", "maxResults": "5", "q": f"{title} {artist or ''}".strip()},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                if response.status != 200:
+                    continue
+                items = (await response.json()).get("items", [])
+        except (TimeoutError, OSError, ValueError) as err:
+            _LOGGER.debug("Recherche YouTube impossible : %s", err)
+            continue
+        ids = [
+            (item.get("id") or {}).get("videoId")
+            for item in items
+            if not artist or (item.get("snippet") or {}).get("channelTitle") == artist
+        ]
+        ids = [value for value in ids if isinstance(value, str) and VIDEO_ID.fullmatch(value)]
+        video_id = ids[0] if ids else None
+        break  # une réponse suffit, même vide
+    else:
+        return None  # aucun compte n'a répondu : on réessaiera
+    if len(found) > 500:
+        found.clear()
+    found[key] = video_id
+    return video_id
 
 
 def _find(hass: HomeAssistant, title: str, artist: str | None) -> str | None:

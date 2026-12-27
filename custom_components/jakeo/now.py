@@ -99,6 +99,8 @@ class NowWatcher:
         self.hass = hass
         self.data: dict[str, dict[str, Any] | None] = {}
         self.cards: dict[str, int] = {}
+        self.pictures: dict[str, str | None] = {}
+        self.resolver: Any = None  # trouve l'image de ce qui joue
         self._read: dict[str, float] = {}
         self._busy: set[str] = set()
         self._unsub = None
@@ -137,6 +139,7 @@ class NowWatcher:
         return {
             "entity_id": entity_id,
             "now": self.data.get(entity_id),
+            "picture": self.pictures.get(entity_id),
             "seen_changes": self.hass.data.get(f"{DOMAIN}_youtube_seen", {}).get("changes", 0),
         }
 
@@ -151,7 +154,14 @@ class NowWatcher:
             self._busy.discard(entity_id)
         self._read[entity_id] = time.monotonic()
         previous = self.data.get(entity_id)
+        picture = None
+        if found and self.resolver:
+            try:
+                picture = await self.resolver(self.hass, found)
+            except Exception:  # noqa: BLE001 - une image manquante ne doit rien casser
+                _LOGGER.debug("Image introuvable pour %s", found.get("title"), exc_info=True)
         self.data[entity_id] = found
+        self.pictures[entity_id] = picture
         await async_played(self.hass, entity_id, found)
         async_dispatcher_send(self.hass, SIGNAL_NOW, entity_id)
         if (previous or {}).get("title") != (found or {}).get("title"):

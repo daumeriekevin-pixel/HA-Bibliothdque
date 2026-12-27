@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.10.0";
+const CARD_VERSION = "0.10.1";
 
 const STYLE = `
   :host { display: block; }
@@ -105,18 +105,23 @@ const STYLE = `
     background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   .now.pic { padding-left: 9px; }
+  .now.narrow .mini { max-width: 52px; }
+  .now.narrow { gap: 9px; }
   /* Volume : petite fenêtre accrochée à la barre, au-dessus de son bouton. */
-  .vol { position: fixed; bottom: 80px; z-index: 6; box-sizing: border-box; width: 300px; max-width: calc(100vw - 20px);
-    display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px;
+  .vol { position: fixed; bottom: 82px; z-index: 6; box-sizing: border-box; width: 320px; max-width: calc(100vw - 20px);
+    padding: 12px 16px 14px; border-radius: 18px;
     background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   .vol::after { content: ""; position: absolute; bottom: -7px; left: var(--tip, 50%); width: 12px; height: 12px;
     margin-left: -6px; transform: rotate(45deg); background: inherit;
     border-right: 1px solid var(--divider-color, #444); border-bottom: 1px solid var(--divider-color, #444); }
-  .vol .name { position: absolute; top: -9px; left: 14px; padding: 0 6px; font-size: 11px; border-radius: 6px;
-    background: var(--card-background-color, #1c1c1c); color: var(--secondary-text-color); }
-  .vol input { flex: 1; min-width: 0; height: 28px; accent-color: var(--primary-color); }
-  .vol .pct { width: 44px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .vol .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .vol .name { flex: 1; min-width: 0; font-size: 13px; color: var(--secondary-text-color);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vol .pct { font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .vol .row { display: flex; align-items: center; gap: 12px; }
+  .vol input { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--primary-color); }
+  .key svg { width: 20px; height: 20px; fill: currentColor; display: block; }
   .key.on { border-color: var(--primary-color); color: var(--primary-color); }
   .now .mini { height: 44px; width: auto; max-width: 80px; flex: none; object-fit: cover;
     border-radius: 20px 8px 8px 20px; background: #000; }
@@ -157,9 +162,9 @@ const STYLE = `
   .dots span.on { width: 16px; background: #fff; }
   .now .what { flex: 1; min-width: 0; }
   .now .t1 { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .now .t2 { font-size: 12.5px; color: var(--secondary-text-color); margin: 2px 0 7px;
+  .now .t2 { font-size: 12.5px; color: var(--secondary-text-color); margin: 2px 0 0;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .now .line { height: 4px; border-radius: 2px; background: var(--divider-color, #444); }
+  .now .line { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--divider-color, #444); }
   .now .line span { display: block; height: 100%; width: 0; border-radius: 2px; background: #e5a00d; }
   .now .keys { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
   .key { width: 40px; height: 40px; border-radius: 50%; padding: 0; cursor: pointer;
@@ -180,6 +185,17 @@ function hue(text) {
   let h = 0;
   for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) % 360;
   return h;
+}
+
+const ICON_SOUND = "M14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6ZM3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4Z";
+const ICON_MUTED = "M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.4 2.4c.1-.2.1-.4.1-.6Zm2.5 0c0 .9-.2 1.8-.5 2.6l1.5 1.5A9 9 0 0 0 14 3.2v2.1A7 7 0 0 1 19 12ZM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.2 4.2c-.7.5-1.4.9-2.2 1.2v2.1a9 9 0 0 0 3.7-1.9l2 2 1.3-1.2L4.3 3ZM12 4 9.9 6.1 12 8.2V4Z";
+
+/* Remplace le contenu d'un bouton par une icône. */
+function icon(button, path) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "path")).setAttribute("d", path);
+  button.replaceChildren(svg);
 }
 
 function el(tag, className, text) {
@@ -660,7 +676,8 @@ class JakeoCard extends HTMLElement {
     const searching = !!this._query.trim() || this._unseen;
     const scrolls = {};
     for (const node of this._body.querySelectorAll(".section")) {
-      scrolls[node.dataset.key] = node.querySelector(".grid").scrollLeft;
+      const grid = node.querySelector(".grid");
+      if (grid) scrolls[node.dataset.key] = grid.scrollLeft;
     }
     const hero = !searching && this._config.hero ? this._heroItems(libs) : null;
     const resume = hero || searching || !this._config.show_resume ? [] : this._resumable(libs);
@@ -709,7 +726,8 @@ class JakeoCard extends HTMLElement {
     if (hero) sections[0]._start();
     for (const node of sections) {
       const left = scrolls[node.dataset.key];
-      if (left) node.querySelector(".grid").scrollLeft = left;
+      const grid = left && node.querySelector(".grid");
+      if (grid) grid.scrollLeft = left;
     }
   }
 
@@ -953,9 +971,11 @@ class JakeoCard extends HTMLElement {
       }
       this._now.style.display = "";
       const rect = this._card.getBoundingClientRect();
-      const width = Math.min(600, rect.width - 20);
+      // 80 % de la largeur de la carte ; sur un écran étroit, presque toute la largeur.
+      const width = Math.max(rect.width * 0.8, Math.min(rect.width - 20, 360));
       this._now.style.left = `${rect.left + (rect.width - width) / 2}px`;
       this._now.style.width = `${width}px`;
+      this._now.classList.toggle("narrow", width < 420);
       if (!this._tick && this.isConnected) this._tick = setInterval(() => this._tickNow(), 1000);
     }
     this._updateVolume(st);
@@ -1016,12 +1036,16 @@ class JakeoCard extends HTMLElement {
         if (now) call("volume_mute", { is_volume_muted: !now.attributes.is_volume_muted });
       });
       this._volParts = { name, slider, pct, mute };
-      this._vol.replaceChildren(name, mute, slider, pct);
+      const head = el("div", "head");
+      head.append(name, pct);
+      const row = el("div", "row");
+      row.append(mute, slider);
+      this._vol.replaceChildren(head, row);
     }
     const { name, slider, pct, mute } = this._volParts;
     name.textContent = a.friendly_name || sound.entity_id;
     mute.style.display = (a.supported_features || 0) & 8 ? "" : "none";
-    mute.textContent = a.is_volume_muted ? "🔇" : "🔊";
+    icon(mute, a.is_volume_muted ? ICON_MUTED : ICON_SOUND);
     mute.title = a.is_volume_muted ? "Remettre le son" : "Couper le son";
     // Le curseur suit l'appareil, sauf pendant qu'on le tient ou juste après un envoi.
     if (!this._volHeld && Date.now() - (this._volSent || 0) > 2500 && typeof a.volume_level === "number") {
@@ -1085,14 +1109,18 @@ class JakeoCard extends HTMLElement {
     if (features & 4096) key("■", "Arrêter", () => call("media_stop"));
     const sound = this._volumeState();
     if (sound) {
-      key(sound.attributes.is_volume_muted ? "🔇" : "🔊", `Volume · ${sound.attributes.friendly_name || sound.entity_id}`, (ev) => {
+      key("", `Volume · ${sound.attributes.friendly_name || sound.entity_id}`, (ev) => {
         ev.stopPropagation();
         this._volOpen = !this._volOpen;
         this._updateNow();
       });
+      icon(keys.lastChild, sound.attributes.is_volume_muted ? ICON_MUTED : ICON_SOUND);
       keys.lastChild.classList.add("volkey");
       if (this._volOpen) keys.lastChild.classList.add("on");
-    } else if (features & 8) key(a.is_volume_muted ? "🔇" : "🔊", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
+    } else if (features & 8) {
+      key("", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
+      icon(keys.lastChild, a.is_volume_muted ? ICON_MUTED : ICON_SOUND);
+    }
     const parts = [what, keys];
     const picture = this._nowPicture(st);
     if (picture) {
@@ -1120,11 +1148,11 @@ class JakeoCard extends HTMLElement {
     const paused = st.state === "paused" ? " · en pause" : "";
     if (pos === null) {
       this._nowSub.textContent = name + paused;
-      this._nowLine.parentElement.style.visibility = "hidden";
+      this._nowLine.parentElement.style.display = "none";
       return;
     }
     this._nowSub.textContent = `${name} · ${clock(pos)}${a.media_duration ? " / " + clock(a.media_duration) : ""}${paused}`;
-    this._nowLine.parentElement.style.visibility = a.media_duration ? "" : "hidden";
+    this._nowLine.parentElement.style.display = a.media_duration ? "" : "none";
     if (a.media_duration) this._nowLine.style.width = `${Math.min(100, (pos / a.media_duration) * 100)}%`;
   }
 
