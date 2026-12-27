@@ -648,7 +648,18 @@ async def test_youtube_feed(hass, tmp_path, hass_ws_client, aioclient_mock):
         ],
     )
     account.add_to_hass(hass)
-    MockConfigEntry(domain="youtube", title="Hors service").add_to_hass(hass)  # non chargé : ignoré
+    from homeassistant.config_entries import ConfigEntryDisabler
+
+    # Un compte désactivé est ignoré ; un compte qui n'a pas démarré garde ses chaînes.
+    MockConfigEntry(
+        domain="youtube", title="Désactivé", disabled_by=ConfigEntryDisabler.USER,
+        subentries_data=[ConfigSubentryData(data={}, subentry_type="channel", title="Cachée", unique_id="UC" + "z" * 22)],
+    ).add_to_hass(hass)
+    stuck = MockConfigEntry(
+        domain="youtube", title="En erreur", state=ConfigEntryState.SETUP_ERROR,
+        subentries_data=[ConfigSubentryData(data={}, subentry_type="channel", title="Chaîne B", unique_id=two)],
+    )
+    stuck.add_to_hass(hass)
     sensor = er.async_get(hass).async_get_or_create(
         "sensor", "youtube", f"{account.entry_id}_{one}_subscribers"
     )
@@ -687,6 +698,9 @@ async def test_youtube_feed(hass, tmp_path, hass_ws_client, aioclient_mock):
             {"id": one, "title": "Chaîne A", "picture": "https://img.example/a.jpg"},
             {"id": two, "title": "Chaîne B", "picture": None},
         ],
+    }, {
+        "id": stuck.entry_id, "title": "En erreur",
+        "channels": [{"id": two, "title": "Chaîne B", "picture": None}],
     }]
     assert result["failed"] == 0
 
@@ -712,6 +726,7 @@ async def test_youtube_feed(hass, tmp_path, hass_ws_client, aioclient_mock):
         assert (await client.receive_json())["success"] is False
     assert len(calls) == 1
     account.mock_state(hass, ConfigEntryState.NOT_LOADED)  # rien à décharger en fin de test
+    stuck.mock_state(hass, ConfigEntryState.NOT_LOADED)
 
 
 async def test_youtube_feed_failure(hass, tmp_path, hass_ws_client, aioclient_mock):

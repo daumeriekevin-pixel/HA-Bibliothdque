@@ -119,6 +119,7 @@ launcher: media_player.firetv        # facultatif : appareil pour « Lire sur la
 app: com.amazon.firetv.youtube       # appli YouTube de cet appareil (valeur par défaut)
 account: Prénom                      # facultatif : impose un compte, sans choix sur la carte
 max: 40                              # vidéos par bande
+days: 30                             # carrousel et « Abonnements » : derniers jours (0 = tout)
 video_width: 205                     # largeur d'une vignette, en pixels
 hero: true                           # carrousel des dernières vidéos
 ```

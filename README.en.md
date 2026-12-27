@@ -120,6 +120,7 @@ launcher: media_player.firetv        # optional: device for "Lire sur la télé"
 app: com.amazon.firetv.youtube       # YouTube app of that device (default value)
 account: First name                  # optional: forces one account, no choice on the card
 max: 40                              # videos per strip
+days: 30                             # carousel and "Subscriptions": last days (0 = all)
 video_width: 205                     # thumbnail width, in pixels
 hero: true                           # carousel of the latest videos
 ```

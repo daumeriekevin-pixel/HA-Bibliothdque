@@ -14,7 +14,7 @@ import time
 from typing import Any
 from xml.etree import ElementTree
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -62,11 +62,15 @@ def _channels(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
 
 
 def accounts(hass: HomeAssistant) -> list[dict[str, Any]]:
-    """Un compte par entrée chargée de l'intégration « YouTube »."""
+    """Un compte par entrée de l'intégration « YouTube », sauf celles désactivées.
+
+    Un compte que l'intégration n'a pas réussi à démarrer reste affiché : la liste
+    de ses chaînes est enregistrée, seules leurs images manquent.
+    """
     return [
         {"id": entry.entry_id, "title": entry.title, "channels": _channels(hass, entry)}
         for entry in hass.config_entries.async_entries(YOUTUBE)
-        if entry.state is ConfigEntryState.LOADED
+        if entry.disabled_by is None
     ]
 
 
