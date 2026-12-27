@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.6.0";
+const CARD_VERSION = "0.7.0";
 
 const STYLE = `
   :host { display: block; }
@@ -100,10 +100,43 @@ const STYLE = `
   .ep .dur { font-size: 12.5px; color: var(--secondary-text-color); white-space: nowrap; }
   .ep .go { color: var(--primary-color); font-size: 16px; }
   /* Barre de lecture, en bas de l'écran pendant une lecture. */
-  .now { position: fixed; bottom: 0; z-index: 5; height: 76px; box-sizing: border-box;
-    display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  .now { position: fixed; bottom: 10px; z-index: 5; height: 62px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 12px; padding: 0 10px 0 20px; border-radius: 31px;
     background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
-    border-top: 1px solid var(--divider-color, #333); box-shadow: 0 -2px 10px rgba(0,0,0,.35); }
+    border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  /* Carrousel en vedette : l'affiche du centre de face, ses voisines inclinées. */
+  .hero { position: relative; height: var(--hero-h, 400px); margin-bottom: 12px; border-radius: 22px;
+    overflow: hidden; color: #fff;
+    background: radial-gradient(60% 75% at 50% 45%, rgb(var(--glow, 150 90 30) / .55),
+      rgb(var(--glow, 150 90 30) / .22) 45%, transparent 75%), linear-gradient(180deg, #17121a, #0e0c12); }
+  .hero-title { position: absolute; left: 18px; top: 11px; font-size: 17px; font-weight: 500; }
+  .hero-count { position: absolute; right: 18px; top: 14px; font-size: 12.5px; opacity: .75; }
+  .track { position: absolute; inset: 36px 0 20px 0; display: flex; align-items: flex-start;
+    overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none;
+    padding: 8px calc(50% - var(--hero-w, 190px) / 2) 0; box-sizing: border-box;
+    overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .track::-webkit-scrollbar { display: none; }
+  .hcard { flex: 0 0 var(--hero-w, 190px); box-sizing: border-box; position: relative;
+    margin: 0 calc(var(--hero-w, 190px) * -0.19); padding: 10px 10px 12px; border-radius: 20px;
+    scroll-snap-align: center; cursor: pointer; text-align: center; will-change: transform;
+    background: linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.05));
+    border: 1px solid rgba(255,255,255,.22);
+    box-shadow: 0 18px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.25); }
+  .hcard:first-child { margin-left: 0; }
+  .hcard:last-child { margin-right: 0; }
+  .hcard .art { position: relative; aspect-ratio: 2 / 3; border-radius: 13px; overflow: hidden; background: #222; }
+  .hcard .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hcard .t { margin-top: 9px; font-size: 15px; font-weight: 500; line-height: 18px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hcard .m { margin-top: 3px; font-size: 11.5px; line-height: 14px; opacity: .8;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hcard .pill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    padding: 5px 12px; border-radius: 16px; font-size: 12px; white-space: nowrap;
+    background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.3); }
+  .hcard:not([data-center="1"]) .pill { display: none; }
+  .dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 6px; }
+  .dots span { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.28); transition: width .2s; }
+  .dots span.on { width: 16px; background: #fff; }
   .now .what { flex: 1; min-width: 0; }
   .now .t1 { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .now .t2 { font-size: 12.5px; color: var(--secondary-text-color); margin: 2px 0 7px;
@@ -111,10 +144,10 @@ const STYLE = `
   .now .line { height: 4px; border-radius: 2px; background: var(--divider-color, #444); }
   .now .line span { display: block; height: 100%; width: 0; border-radius: 2px; background: #e5a00d; }
   .now .keys { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-  .key { width: 42px; height: 42px; border-radius: 50%; padding: 0; cursor: pointer;
+  .key { width: 40px; height: 40px; border-radius: 50%; padding: 0; cursor: pointer;
     border: 1px solid var(--divider-color, #555); background: none; color: var(--primary-text-color);
     font: inherit; font-size: 12px; display: flex; align-items: center; justify-content: center; }
-  .key.main { width: 54px; height: 54px; font-size: 20px; border-color: var(--primary-color);
+  .key.main { width: 46px; height: 46px; font-size: 17px; border-color: var(--primary-color);
     background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .status { font-size: 13px; color: var(--secondary-text-color); flex-basis: 100%; }
 `;
@@ -199,6 +232,7 @@ class BibliothequeCard extends HTMLElement {
         },
         { name: "max", selector: { number: { min: 1, max: 5000, mode: "box" } } },
         { name: "fit_height", selector: { boolean: {} } },
+        { name: "hero", selector: { boolean: {} } },
         { name: "poster_width", selector: { number: { min: 70, max: 300, mode: "box", unit_of_measurement: "px" } } },
         { name: "new_days", selector: { number: { min: 0, max: 365, mode: "box", unit_of_measurement: "j" } } },
         { name: "show_titles", selector: { boolean: {} } },
@@ -222,6 +256,7 @@ class BibliothequeCard extends HTMLElement {
           library: "Bibliothèque (vide = toutes, avec onglets)",
           sort: "Tri",
           layout: "Présentation",
+          hero: "Bandes : carrousel en vedette (lectures en cours, sinon derniers films)",
           fit_height: "Bandes : ajuster la taille pour remplir la hauteur de l'écran",
           show_unseen: "Afficher le bouton « Non vus »",
           show_sort: "Afficher le choix du tri (ajout / sortie)",
@@ -547,9 +582,11 @@ class BibliothequeCard extends HTMLElement {
     for (const node of this._body.querySelectorAll(".section")) {
       scrolls[node.dataset.key] = node.querySelector(".grid").scrollLeft;
     }
-    const resume = searching || !this._config.show_resume ? [] : this._resumable(libs);
-    this._fit(libs.length + (resume.length ? 1 : 0));
+    const hero = !searching && this._config.hero ? this._heroItems(libs) : null;
+    const resume = hero || searching || !this._config.show_resume ? [] : this._resumable(libs);
+    this._fit(libs.length + (resume.length ? 1 : 0), !!hero);
     const sections = [];
+    if (hero) sections.push(this._heroSection(hero));
     if (resume.length) {
       const section = el("div", "section");
       section.dataset.key = "resume";
@@ -588,7 +625,8 @@ class BibliothequeCard extends HTMLElement {
     this._tab = tab;
     if (!sections.length) return this._message(this._empty(libs));
     this._body.replaceChildren(...sections);
-    this._shrink(sections.length);
+    this._shrink(sections.length - (hero ? 1 : 0));
+    if (hero) sections[0]._start();
     for (const node of sections) {
       const left = scrolls[node.dataset.key];
       if (left) node.querySelector(".grid").scrollLeft = left;
@@ -628,6 +666,111 @@ class BibliothequeCard extends HTMLElement {
       this._posterWidth = Math.max(100, Math.floor(this._posterWidth - (over / count) * (2 / 3)) - 1);
       for (const grid of this._body.querySelectorAll(".grid")) grid.style.setProperty("--poster-width", `${this._posterWidth}px`);
     }
+  }
+
+  /* Contenu du carrousel : les lectures en cours, sinon les derniers films ajoutés. */
+  _heroItems(libs) {
+    const resume = this._resumable(libs);
+    if (resume.length) return { key: "resume", title: "Reprendre", count: `${resume.length} en cours`, items: resume };
+    const lib = libs.find((l) => l.kind === "films" && l.items.length) || libs.find((l) => l.items.length);
+    if (!lib) return null;
+    const items = [...lib.items].sort((a, b) => b.added - a.added).slice(0, 12).map((item) => ({ ...item, entry_id: lib.entry_id }));
+    return { key: lib.entry_id, title: `Derniers ajouts · ${lib.name}`, count: "", items };
+  }
+
+  _heroSection(hero) {
+    const box = el("div", "hero");
+    const height = this._heroHeight || 400;
+    const width = Math.round((height - 130) / 1.5 + 20);
+    box.style.setProperty("--hero-h", `${height}px`);
+    box.style.setProperty("--hero-w", `${width}px`);
+    const key = `${hero.key}|${hero.items.map((item) => item.id).join(",")}`;
+    box.append(el("div", "hero-title", hero.title), el("div", "hero-count", hero.count));
+    const track = el("div", "track");
+    const dots = el("div", "dots");
+    const cards = hero.items.map((item) => {
+      const card = el("div", "hcard");
+      const art = el("div", "art");
+      art.appendChild(this._picture(item));
+      if (item.resuming) {
+        art.appendChild(el("div", "pill", `▶ Reprendre · ${remaining(item.resuming.left)}`));
+        const bar = el("div", "progress");
+        bar.appendChild(el("span")).style.width = `${Math.round(item.resuming.progress * 100)}%`;
+        art.appendChild(bar);
+      }
+      const facts = [];
+      if (item.resume) facts.push("Série");
+      else if (item.year) facts.push(String(item.year));
+      if (item.resuming) facts.push(remaining(item.resuming.left));
+      else if (item.unseen) facts.push(`${item.unseen} ép. non vu${item.unseen > 1 ? "s" : ""}`);
+      card.append(art, el("div", "t", item.title), el("div", "m", facts.join(" · ") || "\u00a0"));
+      card.addEventListener("click", () => {
+        if (card.dataset.center === "1") this._open(item);
+        else track.scrollTo({ left: card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2, behavior: "smooth" });
+      });
+      track.appendChild(card);
+      if (hero.items.length > 1 && hero.items.length <= 12) dots.appendChild(el("span"));
+      return card;
+    });
+    box.append(track, dots);
+
+    let current = -1;
+    const update = () => {
+      const middle = track.scrollLeft + track.clientWidth / 2;
+      const slot = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : width;
+      let nearest = 0;
+      let best = Infinity;
+      cards.forEach((card, i) => {
+        const d = (card.offsetLeft + card.offsetWidth / 2 - middle) / slot;
+        const t = Math.max(-2.6, Math.min(2.6, d));
+        const far = Math.abs(t);
+        card.style.transform = `perspective(1100px) translateZ(${-far * 150}px) rotateY(${-t * 30}deg)`;
+        card.style.opacity = String(Math.max(0, 1 - Math.max(0, far - 1) * 0.5));
+        card.style.zIndex = String(100 - Math.round(Math.abs(d) * 10));
+        if (Math.abs(d) < best) {
+          best = Math.abs(d);
+          nearest = i;
+        }
+      });
+      this._heroScroll = { key, left: track.scrollLeft };
+      if (nearest === current) return;
+      current = nearest;
+      cards.forEach((card, i) => (card.dataset.center = i === nearest ? "1" : "0"));
+      [...dots.children].forEach((dot, i) => (dot.className = i === nearest ? "on" : ""));
+      this._glow(box, cards[nearest]);
+    };
+    let frame = 0;
+    track.addEventListener("scroll", () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); });
+    }, { passive: true });
+    // Appelé une fois la section en place : les positions ne sont connues qu'alors.
+    box._start = () => {
+      const saved = this._heroScroll;
+      if (saved && saved.key === key) track.scrollLeft = saved.left;
+      update();
+    };
+    return box;
+  }
+
+  /* Halo de la couleur dominante de l'affiche centrale. */
+  _glow(box, card) {
+    const img = card.querySelector("img");
+    const paint = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 4;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, 4, 4);
+        const data = ctx.getImageData(0, 0, 4, 4).data;
+        let r = 0, g = 0, b = 0;
+        for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+        const n = data.length / 4;
+        if (card.dataset.center === "1") box.style.setProperty("--glow", `${Math.round(r / n)} ${Math.round(g / n)} ${Math.round(b / n)}`);
+      } catch (err) { /* image illisible : on garde le halo par défaut */ }
+    };
+    if (!img) return box.style.removeProperty("--glow");
+    if (img.complete && img.naturalWidth) paint();
+    else img.addEventListener("load", paint, { once: true });
   }
 
   /* Films et épisodes commencés, le dernier regardé d'abord. */
@@ -712,8 +855,9 @@ class BibliothequeCard extends HTMLElement {
       }
       this._now.style.display = "";
       const rect = this._card.getBoundingClientRect();
-      this._now.style.left = `${rect.left}px`;
-      this._now.style.width = `${rect.width}px`;
+      const width = Math.min(600, rect.width - 20);
+      this._now.style.left = `${rect.left + (rect.width - width) / 2}px`;
+      this._now.style.width = `${width}px`;
       if (!this._tick && this.isConnected) this._tick = setInterval(() => this._tickNow(), 1000);
     }
     this._body.style.paddingBottom = st ? "80px" : "";
@@ -772,7 +916,14 @@ class BibliothequeCard extends HTMLElement {
   }
 
   /* Taille des affiches pour que toutes les bandes tiennent dans la hauteur de l'écran. */
-  _fit(count) {
+  _fit(count, hero) {
+    // Le carrousel prend un bon tiers de la hauteur ; ses cartes en découlent.
+    if (this.isConnected) {
+      const at = this.getBoundingClientRect().top;
+      if (at >= 0) this._top = at;
+    }
+    const free = this._config.fit_height && this._top !== undefined ? window.innerHeight - this._top : 0;
+    this._heroHeight = hero ? Math.round(Math.max(290, Math.min(470, (free || 1080) * 0.36))) : 0;
     this._posterWidth = 0;
     if (!this._config.fit_height || !count || !this.isConnected) return;
     const top = this.getBoundingClientRect().top;
@@ -780,7 +931,8 @@ class BibliothequeCard extends HTMLElement {
     if (this._top === undefined) return;
     const used = (node) => (node && node.style.display !== "none" ? node.offsetHeight : 0);
     const chrome = 24 + used(this._banner) + used(this._header) + used(this._toolbar) + (this._nowState() ? 80 : 0);
-    const perSection = (window.innerHeight - this._top - chrome - 8 - 14 * (count - 1)) / count;
+    const taken = this._heroHeight ? this._heroHeight + 12 : 0;
+    const perSection = (window.innerHeight - this._top - chrome - taken - 8 - 14 * (count - 1)) / count;
     // Par bande : son titre, la légende sous l'affiche et la barre de défilement.
     const height = perSection - 34 - (this._config.show_titles ? 24 : 0) - 10;
     // En dessous de 100 px les affiches sont illisibles : mieux vaut alors défiler.

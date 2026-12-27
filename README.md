@@ -38,6 +38,7 @@ show_refresh: true    # bouton « Actualiser » : Plex analyse ses dossiers, pui
 show_player: true     # barre de lecture en bas : pause, ±30 s, stop, muet
 layout: grid          # grid | row (bande défilante) | rows (une bande par bibliothèque,
                       #   avec une recherche commune)
+hero: false           # rows : carrousel en vedette (lectures en cours, sinon derniers films)
 fit_height: false     # rows : ajuste la taille des affiches à la hauteur de l'écran
 max: 60               # facultatif
 poster_width: 130     # largeur minimale d'une affiche, en px
