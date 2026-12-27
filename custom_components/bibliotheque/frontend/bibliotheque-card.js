@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.7.1";
+const CARD_VERSION = "0.7.2";
 
 const STYLE = `
   :host { display: block; }
@@ -117,6 +117,7 @@ const STYLE = `
     overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
   .track::-webkit-scrollbar { display: none; }
   .hcard { flex: 0 0 var(--hero-w, 190px); box-sizing: border-box; position: relative;
+    min-width: 0; max-width: var(--hero-w, 190px); /* un titre long ne doit pas élargir la carte */
     margin: 0 calc(var(--hero-w, 190px) * -0.19); padding: 10px 10px 12px; border-radius: 20px;
     scroll-snap-align: center; cursor: pointer; text-align: center; will-change: transform;
     background: linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.05));
@@ -132,6 +133,7 @@ const STYLE = `
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hcard .pill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
     padding: 5px 12px; border-radius: 16px; font-size: 12px; white-space: nowrap;
+    max-width: calc(100% - 12px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis;
     background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.3); }
   .hcard:not([data-center="1"]) .pill { display: none; }
   .dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 6px; }
