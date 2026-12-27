@@ -1,4 +1,4 @@
-<p align="center"><img src="custom_components/jakeo/brand/icon.png" width="96" alt=""></p>
+<p align="center"><img src="custom_components/bibliotheque/brand/icon.png" width="96" alt=""></p>
 
 # Jakeo for Home Assistant
 
@@ -32,14 +32,6 @@ The setup screens are in English and French; the card itself is in French.
 Folders can be changed later with the integration's **Configure** button.
 Add the integration several times to get several libraries (films, series, cartoons…).
 
-## Coming from "Bibliothèque"
-
-Up to version 0.7.4 the integration was called `bibliotheque`. After the update and a restart,
-open **Add integration** → "Jakeo": your libraries are carried over automatically, with their
-settings, dates added and posters. Then replace `custom:bibliotheque-card` with
-`custom:jakeo-card` in your dashboards, and `bibliotheque_…` with `jakeo_…` in the events of
-your automations. The former `custom_components/bibliotheque` folder can then be deleted.
-
 ## Card
 
 Three layouts: `grid` (grid with one tab per library), `row` (one scrolling strip) and
@@ -53,7 +45,7 @@ visual editor.
 - **Refresh**: Plex scans its folders, then the library is re-read.
 
 ```yaml
-type: custom:jakeo-card
+type: custom:bibliotheque-card
 title: Bibliothèque   # optional
 library: Films        # optional: a single library; empty = all, with tabs
 sort: recent          # recent (date added) | release (release date) | title
@@ -108,7 +100,7 @@ Two sources, in this order:
 
 1. **Images next to the videos** (table below).
 2. **Plex**, for titles with no local image. Each poster is downloaded once, in a small
-   size, to `/config/.jakeo_affiches`, and stays displayed if Plex is stopped.
+   size, to `/config/.bibliotheque_affiches`, and stays displayed if Plex is stopped.
 
 Recognised local images:
 
@@ -122,13 +114,13 @@ With no image and no match in Plex, the card shows a coloured tile with the titl
 
 ## Automation
 
-The `jakeo_nouveau_media` event carries `library`, `type` (`film`, `serie`, `episode`),
+The `bibliotheque_nouveau_media` event carries `library`, `type` (`film`, `serie`, `episode`),
 `title`, `year`, `path`, `episodes` and `poster`.
 
 ```yaml
 triggers:
   - trigger: event
-    event_type: jakeo_nouveau_media
+    event_type: bibliotheque_nouveau_media
 actions:
   - action: notify.notify
     data:
@@ -143,15 +135,15 @@ the sensors become "unavailable" and nothing is announced when it comes back.
 
 ## Grouped summary of new media
 
-Besides `jakeo_nouveau_media` (one event per title), the integration sends
-`jakeo_nouveautes` once per batch of additions, after 90 seconds without a new one.
+Besides `bibliotheque_nouveau_media` (one event per title), the integration sends
+`bibliotheque_nouveautes` once per batch of additions, after 90 seconds without a new one.
 Its data: `count`, `title`, `message`, `poster`, `libraries` and `items`. One notification
 is then enough; `title` and `message` are written in French.
 
 ```yaml
 triggers:
   - trigger: event
-    event_type: jakeo_nouveautes
+    event_type: bibliotheque_nouveautes
 actions:
   - action: notify.mobile_app_my_phone
     data:

@@ -58,7 +58,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_play)
 
 
-@websocket_api.websocket_command({vol.Required("type"): "jakeo/subscribe"})
+@websocket_api.websocket_command({vol.Required("type"): "bibliotheque/subscribe"})
 @callback
 def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -78,7 +78,7 @@ def ws_subscribe(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "jakeo/details",
+        vol.Required("type"): "bibliotheque/details",
         vol.Required("entry_id"): str,
         vol.Required("item_id"): str,
     }
@@ -100,7 +100,7 @@ def ws_details(
 
 @websocket_api.websocket_command(
     {
-        vol.Required("type"): "jakeo/play",
+        vol.Required("type"): "bibliotheque/play",
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("key"): vol.Match(r"^[0-9]{1,12}$"),
         vol.Optional("action", default="play"): vol.In(["play", "details", "details_tv"]),
@@ -144,7 +144,7 @@ async def ws_play(
     connection.send_result(msg["id"], {"uri": uri})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "jakeo/refresh"})
+@websocket_api.websocket_command({vol.Required("type"): "bibliotheque/refresh"})
 @websocket_api.async_response
 async def ws_refresh(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -200,7 +200,7 @@ class PosterView(HomeAssistantView):
     """Sert les affiches. Protégé par le jeton de l'entrée (les <img> n'ont pas d'en-tête d'auth)."""
 
     url = POSTER_URL
-    name = "api:jakeo:poster"
+    name = "api:bibliotheque:poster"
     requires_auth = False
 
     async def get(

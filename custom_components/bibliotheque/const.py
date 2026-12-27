@@ -1,7 +1,7 @@
 """Constantes de l'intégration Jakeo."""
 
-DOMAIN = "jakeo"
-VERSION = "0.8.0"
+DOMAIN = "bibliotheque"
+VERSION = "0.7.5"
 
 CONF_PATHS = "paths"
 CONF_KIND = "kind"
@@ -19,12 +19,12 @@ PLEX_REFRESH = 1800  # relecture de Plex (affiches, statut « vu »), en seconde
 PLEX_RETRY = 600  # nouvel essai après une erreur ou l'arrivée d'un nouveau titre
 PLEX_RESCAN = 45  # attente après « Actualiser », le temps que Plex analyse ses dossiers
 PLEX_SHARE = 600  # durée pendant laquelle les bibliothèques partagent une lecture
-POSTER_CACHE_DIR = ".jakeo_affiches"
+POSTER_CACHE_DIR = ".bibliotheque_affiches"
 
-EVENT_NEW_MEDIA = "jakeo_nouveau_media"
-EVENT_SUMMARY = "jakeo_nouveautes"  # un résumé par lot d'ajouts
+EVENT_NEW_MEDIA = "bibliotheque_nouveau_media"
+EVENT_SUMMARY = "bibliotheque_nouveautes"  # un résumé par lot d'ajouts
 SUMMARY_DELAY = 90  # secondes sans nouvel ajout avant d'envoyer le résumé
-SIGNAL_UPDATED = "jakeo_updated"
+SIGNAL_UPDATED = "bibliotheque_updated"
 
-FRONTEND_URL = "/jakeo_static/jakeo-card.js"
-POSTER_URL = "/api/jakeo/poster/{entry_id}/{token}/{item_id}"
+FRONTEND_URL = "/bibliotheque_static/bibliotheque-card.js"
+POSTER_URL = "/api/bibliotheque/poster/{entry_id}/{token}/{item_id}"

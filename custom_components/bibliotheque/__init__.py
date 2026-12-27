@@ -15,7 +15,8 @@ from homeassistant.helpers.typing import ConfigType
 
 from .api import PosterView, async_register_websocket
 from .const import DOMAIN, FRONTEND_URL, POSTER_CACHE_DIR, VERSION
-from .coordinator import JakeoConfigEntry, JakeoCoordinator, store_key
+from .reprise import async_set_aside
+from .coordinator import BibliothequeConfigEntry, BibliothequeCoordinator, store_key
 
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -23,7 +24,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Enregistre la carte, l'API des affiches et le websocket (une seule fois)."""
-    card = Path(__file__).parent / "frontend" / "jakeo-card.js"
+    card = Path(__file__).parent / "frontend" / "bibliotheque-card.js"
     await hass.http.async_register_static_paths(
         [StaticPathConfig(FRONTEND_URL, str(card), cache_headers=False)]
     )
@@ -33,8 +34,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: JakeoConfigEntry) -> bool:
-    coordinator = JakeoCoordinator(hass, entry)
+async def async_setup_entry(hass: HomeAssistant, entry: BibliothequeConfigEntry) -> bool:
+    coordinator = BibliothequeCoordinator(hass, entry)
     entry.runtime_data = coordinator
 
     @callback
@@ -52,11 +53,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: JakeoConfigEntry) -> boo
     return True
 
 
-async def _async_reload(hass: HomeAssistant, entry: JakeoConfigEntry) -> None:
+async def _async_reload(hass: HomeAssistant, entry: BibliothequeConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: JakeoConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: BibliothequeConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         # Après le retour, l'entrée n'est plus « chargée » : la carte la retire.
@@ -64,7 +65,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: JakeoConfigEntry) -> bo
     return unloaded
 
 
-async def async_remove_entry(hass: HomeAssistant, entry: JakeoConfigEntry) -> None:
+async def async_remove_entry(hass: HomeAssistant, entry: BibliothequeConfigEntry) -> None:
+    # Version de transition : la bibliothèque est mise de côté pour l'intégration « jakeo ».
+    await async_set_aside(hass, entry)
     await Store(hass, 1, store_key(entry.entry_id)).async_remove()
     cache = hass.config.path(POSTER_CACHE_DIR, entry.entry_id)
     await hass.async_add_executor_job(lambda: shutil.rmtree(cache, ignore_errors=True))
