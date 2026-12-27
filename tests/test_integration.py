@@ -843,6 +843,7 @@ async def test_now_playing(hass, tmp_path, hass_ws_client, aioclient_mock):
     hass.services.async_register("androidtv", "adb_command", _adb)
     hass.states.async_set(tv, "playing", {"app_id": "com.amazon.firetv.youtube"})
     touch(tmp_path / "Dune (2021).mkv")
+    touch(tmp_path / "Dune (2021).jpg")
     await _create(hass, tmp_path)
     client = await hass_ws_client(hass)
 
@@ -859,6 +860,7 @@ async def test_now_playing(hass, tmp_path, hass_ws_client, aioclient_mock):
     event = (await client.receive_json())["event"]
     assert event["now"]["title"] == "Récente, avec une virgule"
     assert event["now"]["position"] == 1431 and event["seen_changes"] == 0
+    assert event["picture"] == "https://i.ytimg.com/vi/aaaaaaaaaa1/mqdefault.jpg"
     assert answer["calls"] == 1
 
     # La télé passe à autre chose : la vidéo, lue plus de trois minutes, est marquée vue.
@@ -875,8 +877,18 @@ async def test_now_playing(hass, tmp_path, hass_ws_client, aioclient_mock):
     hass.states.async_set(tv, "off", {})
     watch._read.clear()
     await watch.async_read(tv)
-    assert (await client.receive_json())["event"]["now"] is None
+    event = (await client.receive_json())["event"]
+    assert event["now"] is None and event["picture"] is None
     assert answer["calls"] == 2  # appareil éteint : aucune commande envoyée
+
+    # Un film de la bibliothèque : la barre reçoit son affiche.
+    from custom_components.jakeo import api
+
+    film = {"app": "com.plexapp.android", "title": "dune", "artist": None}
+    coordinator = api._coordinators(hass)[0]
+    expected = coordinator.as_dict()["items"][0]["poster"]
+    assert expected and api._now_picture(hass, film) == expected
+    assert api._now_picture(hass, {**film, "title": "Inconnu"}) is None
 
     # Sans carte ouverte ni vidéo suivie, l'appareil n'est plus relu.
     hass.states.async_set(tv, "playing", {"app_id": "com.amazon.firetv.youtube"})

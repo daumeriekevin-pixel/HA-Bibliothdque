@@ -132,7 +132,7 @@ qu'il joue (titre, auteur, état, position), toutes les 30 secondes tant qu'une 
 affichée. C'est une simple lecture : rien n'est lancé ni interrompu.
 
 - La barre de lecture est la même sur les deux cartes : elle montre ce qui joue sur la télé,
-  film, épisode ou vidéo YouTube, même lancé à la télécommande. Donnez les mêmes `launcher` et
+  film, épisode ou vidéo YouTube, même lancé à la télécommande, avec sa miniature. Donnez les mêmes `launcher` et
   `player` aux deux cartes.
 - L'affiche ou la vignette de ce qui joue porte « En lecture » ou « En pause ».
 - Une vidéo YouTube regardée au moins trois minutes sur la télé, puis quittée, devient « vue » :

@@ -133,7 +133,7 @@ it is playing (title, author, state, position), every 30 seconds while a card is
 It only reads: nothing is started or interrupted.
 
 - The playback bar is the same on both cards: it shows what the TV is playing, film, episode
-  or YouTube video, even when started with the remote. Give both cards the same `launcher`
+  or YouTube video, even when started with the remote, with its thumbnail. Give both cards the same `launcher`
   and `player`.
 - The poster or thumbnail of what is playing is marked "En lecture" or "En pause".
 - A YouTube video watched for at least three minutes on the TV, then left, becomes "seen": it

@@ -199,6 +199,12 @@ async def async_set_seen(hass: HomeAssistant, video_id: str, seen: bool) -> bool
     return True
 
 
+def thumbnail(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
+    """Vignette de la vidéo qui porte ce titre, si elle est dans le fil."""
+    video_id = _find(hass, title, artist)
+    return f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg" if video_id else None
+
+
 def _find(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
     """Identifiant de la vidéo qui porte ce titre, de préférence sur cette chaîne."""
     match = None

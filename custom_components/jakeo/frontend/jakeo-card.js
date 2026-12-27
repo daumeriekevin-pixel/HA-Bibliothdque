@@ -104,6 +104,9 @@ const STYLE = `
     display: flex; align-items: center; gap: 12px; padding: 0 10px 0 20px; border-radius: 31px;
     background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  .now.pic { padding-left: 9px; }
+  .now .mini { height: 44px; width: auto; max-width: 80px; flex: none; object-fit: cover;
+    border-radius: 20px 8px 8px 20px; background: #000; }
   /* Carrousel en vedette : l'affiche du centre de face, ses voisines inclinées. */
   .hero { position: relative; height: var(--hero-h, 400px); margin-bottom: 12px; border-radius: 22px;
     overflow: hidden; color: #fff; isolation: isolate; /* ses cartes restent sous la fiche */
@@ -326,7 +329,7 @@ class JakeoCard extends HTMLElement {
   _onNow(data) {
     const before = this._playingKey();
     this._nowKnown = true;
-    this._nowInfo = data.now ? { ...data.now, at: Date.now() } : null;
+    this._nowInfo = data.now ? { ...data.now, picture: data.picture || null, at: Date.now() } : null;
     const changes = data.seen_changes || 0;
     if (this._seenChanges !== undefined && changes !== this._seenChanges) this._onSeenChanged();
     this._seenChanges = changes;
@@ -922,7 +925,7 @@ class JakeoCard extends HTMLElement {
       this._tick = null;
     } else {
       const a = st.attributes;
-      const sig = [this._sessionTitle(), st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
+      const sig = [this._nowPicture(st), this._sessionTitle(), st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
       if (sig !== this._nowSig) {
         this._nowSig = sig;
         this._drawNow(st);
@@ -936,6 +939,12 @@ class JakeoCard extends HTMLElement {
     }
     this._body.style.paddingBottom = st ? "80px" : "";
     if (!!st !== was && this._config.layout === "rows" && this._config.fit_height) this._renderGrid();
+  }
+
+  /* Miniature de ce qui joue : celle que l'intégration a trouvée, sinon celle du lecteur. */
+  _nowPicture(st) {
+    return (this._nowInfo && this._nowInfo.picture) || st.attributes.entity_picture_local
+      || (st.entity_id === this._config.player && st.attributes.entity_picture) || "";
   }
 
   _drawNow(st) {
@@ -968,7 +977,21 @@ class JakeoCard extends HTMLElement {
     if (seekable) key("+30", "Avancer de 30 secondes", seek(30));
     if (features & 4096) key("■", "Arrêter", () => call("media_stop"));
     if (features & 8) key(a.is_volume_muted ? "🔇" : "🔊", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
-    this._now.replaceChildren(what, keys);
+    const parts = [what, keys];
+    const picture = this._nowPicture(st);
+    if (picture) {
+      const mini = el("img", "mini");
+      mini.alt = "";
+      mini.src = picture;
+      // Image introuvable : la barre reprend sa forme sans miniature.
+      mini.addEventListener("error", () => {
+        mini.remove();
+        this._now.classList.remove("pic");
+      });
+      parts.unshift(mini);
+    }
+    this._now.classList.toggle("pic", !!picture);
+    this._now.replaceChildren(...parts);
     this._tickNow();
   }
 
