@@ -1,7 +1,7 @@
 """Constantes de l'intégration Jakeo."""
 
 DOMAIN = "jakeo"
-VERSION = "0.8.1"
+VERSION = "0.9.0"
 
 CONF_PATHS = "paths"
 CONF_KIND = "kind"

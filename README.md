@@ -97,6 +97,32 @@ Bridge** (Fire TV, Android TV) : elle ouvre Plex si besoin, puis lance le titre.
 Dans les deux cas, « Reprendre » relance le titre là où Plex l'a laissé : la position est
 redemandée à Plex au moment de lancer la lecture.
 
+## YouTube
+
+La carte `custom:jakeo-youtube-card` affiche les dernières vidéos de vos abonnements **dans
+l'ordre de publication**, toutes chaînes réunies, sans recommandations ni mélange.
+
+- Les comptes et leurs chaînes viennent de l'intégration **YouTube** de Home Assistant
+  (Paramètres → Appareils et services → Ajouter une intégration → YouTube) : cochez-y les
+  chaînes à suivre. Un compte par personne ; la carte permet de passer de l'un à l'autre.
+- Les vidéos sont lues dans le flux public de chaque chaîne (15 par chaîne, vidéos courtes
+  écartées), relu au plus tous les quarts d'heure. Aucune clé ni quota supplémentaire.
+- Un carrousel des dernières vidéos, une bande « Abonnements », puis une bande « Par chaîne »
+  avec une bulle par chaîne. Les vidéos sorties depuis votre dernière visite portent « Nouveau ».
+- Un appui ouvre la fiche : « Lire sur la télé » envoie la vidéo à l'appli YouTube d'un appareil
+  Android TV / Fire TV (intégration « Android Debug Bridge »), « Ouvrir dans YouTube » l'ouvre
+  sur l'appareil que vous tenez.
+
+```yaml
+type: custom:jakeo-youtube-card
+launcher: media_player.firetv        # facultatif : appareil pour « Lire sur la télé »
+app: com.amazon.firetv.youtube       # appli YouTube de cet appareil (valeur par défaut)
+account: Prénom                      # facultatif : impose un compte, sans choix sur la carte
+max: 40                              # vidéos par bande
+video_width: 205                     # largeur d'une vignette, en pixels
+hero: true                           # carrousel des dernières vidéos
+```
+
 ## Dossiers à ignorer
 
 Dans **Configurer**, « Dossiers ou fichiers à ignorer » accepte des noms (sans tenir compte
