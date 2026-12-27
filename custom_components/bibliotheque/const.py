@@ -1,7 +1,7 @@
 """Constantes de l'intégration Bibliothèque."""
 
 DOMAIN = "bibliotheque"
-VERSION = "0.7.2"
+VERSION = "0.7.3"
 
 CONF_PATHS = "paths"
 CONF_KIND = "kind"

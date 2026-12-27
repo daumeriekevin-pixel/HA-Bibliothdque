@@ -1,5 +1,5 @@
 /* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.7.2";
+const CARD_VERSION = "0.7.3";
 
 const STYLE = `
   :host { display: block; }
