@@ -9,6 +9,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.config_entries import (
+    SOURCE_IMPORT,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -29,6 +30,7 @@ from .const import (
     KIND_FILMS,
     KINDS,
 )
+from .reprise import CONF_REPRISE, async_pending
 from .scanner import list_folders
 
 CONF_NAME = "name"
@@ -78,13 +80,23 @@ async def _validate(hass: HomeAssistant, paths: list[str]) -> str | None:
     return None
 
 
-class BibliothequeConfigFlow(ConfigFlow, domain=DOMAIN):
+class JakeoConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        if user_input is None and (records := await async_pending(self.hass)):
+            # Les bibliothèques de l'ancienne intégration sont reprises d'abord.
+            for record in records:
+                await self.hass.config_entries.flow.async_init(
+                    DOMAIN, context={"source": SOURCE_IMPORT}, data=record
+                )
+            return self.async_abort(
+                reason="reprise_done",
+                description_placeholders={"names": ", ".join(r["title"] for r in records)},
+            )
         if user_input is not None:
             paths = _clean(user_input[CONF_PATHS])
             if error := await _validate(self.hass, paths):
@@ -130,13 +142,23 @@ class BibliothequeConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
+    async def async_step_import(self, data: dict[str, Any]) -> ConfigFlowResult:
+        """Recrée une bibliothèque mise de côté par l'ancienne intégration."""
+        await self.async_set_unique_id(data["unique_id"])
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=data["title"],
+            data={**data["data"], CONF_REPRISE: data["old_id"]},
+            options=data["options"],
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return BibliothequeOptionsFlow()
+        return JakeoOptionsFlow()
 
 
-class BibliothequeOptionsFlow(OptionsFlow):
+class JakeoOptionsFlow(OptionsFlow):
     """Ajouter ou retirer des dossiers, changer l'intervalle."""
 
     async def async_step_init(

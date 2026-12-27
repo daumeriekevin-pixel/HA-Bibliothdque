@@ -61,3 +61,34 @@ async def async_set_aside(hass: HomeAssistant, entry: ConfigEntry) -> None:
         }
     )
     await index.async_save({"entries": records})
+
+
+async def async_pending(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Bibliothèques à reprendre ; la liste est vidée, elles ne sont proposées qu'une fois."""
+    for entry in hass.config_entries.async_entries(LEGACY_DOMAIN):
+        await async_set_aside(hass, entry)
+        # L'ancienne entrée part avant la nouvelle : ses entités libèrent leurs identifiants.
+        await hass.config_entries.async_remove(entry.entry_id)
+    index = _index(hass)
+    records = (await index.async_load() or {}).get("entries", [])
+    if records:
+        await index.async_remove()
+    return records
+
+
+async def async_take(hass: HomeAssistant, old_id: str, entry_id: str) -> dict[str, Any] | None:
+    """Rend l'historique mis de côté à la nouvelle entrée, une seule fois."""
+    waiting = _waiting_store(hass, old_id)
+    stored = await waiting.async_load()
+    source = _waiting_posters(hass, old_id)
+    target = hass.config.path(NEW_POSTER_DIR, entry_id)
+
+    def _move() -> None:
+        if os.path.isdir(source) and not os.path.exists(target):
+            shutil.move(source, target)
+
+    await hass.async_add_executor_job(_move)
+    if stored:
+        await Store(hass, 1, f"{NEW_DOMAIN}.{entry_id}").async_save(stored)
+        await waiting.async_remove()
+    return stored
