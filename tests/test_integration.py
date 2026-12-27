@@ -434,7 +434,7 @@ async def test_resume_episodes_and_summary(hass, tmp_path, hass_ws_client, aiocl
     assert (dune["progress"], dune["left"], dune["viewed"]) == (0.25, 75, 50)
     (nord,) = show.runtime_data.as_dict()["items"]
     assert nord["unseen"] == 2
-    assert nord["resume"] == {"key": "72", "label": "S01E02", "progress": 0.6, "left": 20, "viewed": 99}
+    assert nord["resume"] == {"key": "72", "label": "S01E02", "progress": 0.6, "left": 20, "offset": 1800, "viewed": 99}
 
     client = await hass_ws_client(hass)
     await client.send_json({"id": 1, "type": "jakeo/details", "entry_id": show.entry_id, "item_id": nord["id"]})
@@ -515,6 +515,19 @@ async def test_play_on_tv(hass, tmp_path, hass_ws_client, aioclient_mock):
     # Une clé qui n'est pas un nombre ne part jamais vers l'appareil.
     await client.send_json({"id": 4, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "1'; reboot; '"})
     assert not (await client.receive_json())["success"] and len(calls) == 2
+    # Reprise : la position part avec le lien, en secondes.
+    await client.send_json({"id": 5, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "42", "offset": 2838})
+    assert (await client.receive_json())["result"]["uri"].endswith("%2Flibrary%2Fmetadata%2F42&offset=2838")
+    await client.send_json({"id": 6, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "42", "offset": "1; reboot"})
+    assert (await client.receive_json())["success"] is False
+    # La position du moment est redemandée à Plex : elle l'emporte sur celle de la carte.
+    aioclient_mock.get(f"{PLEX}/library/metadata/43", json={"MediaContainer": {"Metadata": [{"viewOffset": 3000999}]}})
+    await client.send_json({"id": 7, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "43", "offset": 2838})
+    assert (await client.receive_json())["result"]["uri"].endswith("%2Fmetadata%2F43&offset=3000")
+    # Plex ne connaît plus de position (titre terminé depuis) : la lecture part du début.
+    aioclient_mock.get(f"{PLEX}/library/metadata/44", json={"MediaContainer": {"Metadata": [{"ratingKey": "44"}]}})
+    await client.send_json({"id": 8, "type": "jakeo/play", "entity_id": "media_player.tv", "key": "44", "offset": 2838})
+    assert (await client.receive_json())["result"]["uri"].endswith("%2Fmetadata%2F44")
 
 
 async def test_reprise_from_former_domain(hass, tmp_path, hass_storage):
