@@ -95,7 +95,8 @@ The "Play" button uses the Plex player set in `player`. If that player is not av
 card goes through the `launcher` device, which must come from the **Android Debug Bridge**
 integration (Fire TV, Android TV): it opens Plex if needed, then starts the title.
 
-In that second case, playback starts from the beginning: the resume position is not passed on.
+In both cases, "Resume" restarts the title where Plex left it: the position is asked from
+Plex again when playback is launched.
 
 ## Folders to ignore
 

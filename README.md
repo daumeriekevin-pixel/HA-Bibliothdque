@@ -94,7 +94,8 @@ disponible (les versions récentes de Plex pour Android TV ne s'annoncent plus c
 la carte passe par l'appareil `launcher`, qui doit venir de l'intégration **Android Debug
 Bridge** (Fire TV, Android TV) : elle ouvre Plex si besoin, puis lance le titre.
 
-Dans ce second cas, la lecture démarre au début : la position de reprise n'est pas transmise.
+Dans les deux cas, « Reprendre » relance le titre là où Plex l'a laissé : la position est
+redemandée à Plex au moment de lancer la lecture.
 
 ## Dossiers à ignorer
 

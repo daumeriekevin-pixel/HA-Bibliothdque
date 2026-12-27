@@ -299,6 +299,7 @@ class JakeoCoordinator(DataUpdateCoordinator[list[MediaItem]]):
         return {
             "progress": meta.get("progress"),
             "left": meta.get("left"),
+            "offset": meta.get("offset"),
             "resume": meta.get("resume"),
             "next": meta.get("next"),
             "episode_list": episodes,

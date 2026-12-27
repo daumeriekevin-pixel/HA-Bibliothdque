@@ -124,6 +124,7 @@ def _progress(raw: dict[str, Any]) -> dict[str, Any]:
     return {
         "progress": round(offset / duration, 2),
         "left": max(1, round((duration - offset) / 60000)),
+        "offset": int(offset // 1000),  # position de reprise, en secondes
         "viewed": raw.get("lastViewedAt") or 0,
     }
 
@@ -150,7 +151,7 @@ def _follow_up(meta: dict[str, Any], episodes: list[dict[str, Any]]) -> None:
     started = [ep for ep in episodes if "progress" in ep]
     if started:
         ep = max(started, key=lambda ep: ep["viewed"])
-        meta["resume"] = {k: ep[k] for k in ("key", "label", "progress", "left", "viewed")}
+        meta["resume"] = {k: ep[k] for k in ("key", "label", "progress", "left", "offset", "viewed")}
     last = max(
         (i for i, ep in enumerate(episodes) if ep["watched"] or "progress" in ep), default=None
     )
@@ -251,6 +252,13 @@ async def async_get_index(
             cache["index"] = await async_build_index(hass, server)
             cache["at"] = now
         return cache["index"]
+
+
+async def async_view_offset(hass: HomeAssistant, server: PlexServer, key: str) -> int:
+    """Position de reprise d'un titre, en secondes, telle que Plex la connaît à l'instant."""
+    container = await _get_json(hass, server, f"/library/metadata/{key}")
+    offset = ((container.get("Metadata") or [{}])[0]).get("viewOffset")
+    return int(offset // 1000) if isinstance(offset, (int, float)) else 0
 
 
 async def async_refresh_libraries(hass: HomeAssistant, server: PlexServer) -> None:

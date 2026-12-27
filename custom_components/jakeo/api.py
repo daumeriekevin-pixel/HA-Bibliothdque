@@ -23,7 +23,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_UPDATED, VERSION
-from .plex import async_download_poster, async_refresh_libraries, plex_server
+from .plex import async_download_poster, async_refresh_libraries, async_view_offset, plex_server
 
 _LOGGER = logging.getLogger(__name__)
 THUMB_SIZE = (400, 600)
@@ -104,6 +104,8 @@ def ws_details(
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("key"): vol.Match(r"^[0-9]{1,12}$"),
         vol.Optional("action", default="play"): vol.In(["play", "details", "details_tv"]),
+        # Position de reprise en secondes ; sans elle la lecture part du début.
+        vol.Optional("offset"): vol.All(int, vol.Range(min=1, max=360000)),
     }
 )
 @websocket_api.async_response
@@ -124,6 +126,17 @@ async def ws_play(
     if msg["action"] == "play":
         source = f"server://{machine}/com.plexapp.plugins.library/library/metadata/{msg['key']}"
         uri = f"plex://watch/video?uri={quote(source, safe='')}"
+        if "offset" in msg:
+            # La carte ne connaît que la position de sa dernière lecture de Plex :
+            # on redemande la position du moment, et on garde la sienne à défaut.
+            offset = msg["offset"]
+            if (server := plex_server(hass)) is not None:
+                try:
+                    offset = await async_view_offset(hass, server, msg["key"])
+                except Exception as err:  # noqa: BLE001 - la position de la carte suffit
+                    _LOGGER.debug("Position de reprise illisible dans Plex : %s", err)
+            if offset > 0:
+                uri += f"&offset={offset}"
     else:
         folder = "unmatched/tv" if msg["action"] == "details_tv" else "unmatched"
         uri = f"plex://libraries/{machine}/{folder}/{path}"

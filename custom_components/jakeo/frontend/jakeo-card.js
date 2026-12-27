@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.8.0";
+const CARD_VERSION = "0.8.1";
 
 const STYLE = `
   :host { display: block; }
@@ -1050,9 +1050,9 @@ class JakeoCard extends HTMLElement {
       };
       const buttons = [];
       if (detail.resume) {
-        buttons.push(add(`▶ Reprendre ${detail.resume.label} · ${remaining(detail.resume.left)}`, { key: detail.resume.key, type: "episode", resume: true }, true));
+        buttons.push(add(`▶ Reprendre ${detail.resume.label} · ${remaining(detail.resume.left)}`, { key: detail.resume.key, type: "episode", resume: true, offset: detail.resume.offset }, true));
       } else if (detail.progress) {
-        buttons.push(add(`▶ Reprendre · ${remaining(detail.left)}`, { key: detail.plex_key, type: kind, resume: true }, true));
+        buttons.push(add(`▶ Reprendre · ${remaining(detail.left)}`, { key: detail.plex_key, type: kind, resume: true, offset: detail.offset }, true));
         buttons.push(add("Depuis le début", { key: detail.plex_key, type: kind }));
       }
       if (detail.next) buttons.push(add(`${detail.resume ? "Épisode suivant" : "▶ Suite :"} ${detail.next.label}`, { key: detail.next.key, type: "episode" }, !detail.resume));
@@ -1100,7 +1100,7 @@ class JakeoCard extends HTMLElement {
           row.appendChild(el("span", "dur", parts.join(" · ")));
           if (canPlay) {
             row.appendChild(el("span", "go", "▶"));
-            row.addEventListener("click", () => this._play({ key: ep.key, type: "episode", resume: !!ep.left }, null, status));
+            row.addEventListener("click", () => this._play({ key: ep.key, type: "episode", resume: !!ep.left, offset: ep.offset }, null, status));
           }
           list.appendChild(row);
         }
@@ -1145,7 +1145,10 @@ class JakeoCard extends HTMLElement {
         }
         status.textContent = "Lancement…";
         const action = target.type === "tvshow" ? "details_tv" : "play";
-        await this._hass.callWS({ type: "jakeo/play", entity_id: launcher, key: String(target.key), action });
+        const request = { type: "jakeo/play", entity_id: launcher, key: String(target.key), action };
+        // Reprise : la position connue de Plex part avec le lien.
+        if (action === "play" && target.resume && target.offset > 0) request.offset = Math.floor(target.offset);
+        await this._hass.callWS(request);
         status.textContent = action === "play" ? "Lecture lancée." : "Fiche ouverte sur l'appareil.";
         return;
       }
