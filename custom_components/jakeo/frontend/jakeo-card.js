@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.9.1";
+const CARD_VERSION = "0.10.0";
 
 const STYLE = `
   :host { display: block; }
@@ -104,6 +104,22 @@ const STYLE = `
     display: flex; align-items: center; gap: 12px; padding: 0 10px 0 20px; border-radius: 31px;
     background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  .now.pic { padding-left: 9px; }
+  /* Volume : petite fenêtre accrochée à la barre, au-dessus de son bouton. */
+  .vol { position: fixed; bottom: 80px; z-index: 6; box-sizing: border-box; width: 300px; max-width: calc(100vw - 20px);
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px;
+    background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
+    border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  .vol::after { content: ""; position: absolute; bottom: -7px; left: var(--tip, 50%); width: 12px; height: 12px;
+    margin-left: -6px; transform: rotate(45deg); background: inherit;
+    border-right: 1px solid var(--divider-color, #444); border-bottom: 1px solid var(--divider-color, #444); }
+  .vol .name { position: absolute; top: -9px; left: 14px; padding: 0 6px; font-size: 11px; border-radius: 6px;
+    background: var(--card-background-color, #1c1c1c); color: var(--secondary-text-color); }
+  .vol input { flex: 1; min-width: 0; height: 28px; accent-color: var(--primary-color); }
+  .vol .pct { width: 44px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .key.on { border-color: var(--primary-color); color: var(--primary-color); }
+  .now .mini { height: 44px; width: auto; max-width: 80px; flex: none; object-fit: cover;
+    border-radius: 20px 8px 8px 20px; background: #000; }
   /* Carrousel en vedette : l'affiche du centre de face, ses voisines inclinées. */
   .hero { position: relative; height: var(--hero-h, 400px); margin-bottom: 12px; border-radius: 22px;
     overflow: hidden; color: #fff; isolation: isolate; /* ses cartes restent sous la fiche */
@@ -152,6 +168,10 @@ const STYLE = `
   .key.main { width: 46px; height: 46px; font-size: 17px; border-color: var(--primary-color);
     background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .status { font-size: 13px; color: var(--secondary-text-color); flex-basis: 100%; }
+  /* Ce que la télé joue en ce moment. */
+  .playing { position: absolute; left: 6px; bottom: 9px; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; background: #e5a00d; color: #111; z-index: 1; }
+  .hcard .playing { left: 8px; bottom: 8px; }
 `;
 
 const PAGE = 120;
@@ -249,6 +269,7 @@ class JakeoCard extends HTMLElement {
         { name: "player", selector: { entity: { domain: "media_player", integration: "plex" } } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "launcher_source", selector: { text: {} } },
+        { name: "volume", selector: { entity: { domain: "media_player" } } },
         { name: "scan_button", selector: { entity: { domain: "button", integration: "plex" } } },
         { name: "sessions", selector: { entity: { domain: "sensor", integration: "plex" } } },
       ],
@@ -275,6 +296,7 @@ class JakeoCard extends HTMLElement {
           player: "Lecteur Plex pour le bouton « Lire »",
           launcher: "Appareil à allumer si le lecteur Plex est fermé",
           launcher_source: "Application à ouvrir sur cet appareil",
+          volume: "Appareil du son (enceintes, ampli, télé) pour le volume de la barre de lecture",
           scan_button: "Bouton Plex « Scanner les clients »",
           sessions: "Capteur du serveur Plex (titre en cours dans la barre de lecture)",
         })[schema.name],
@@ -301,11 +323,57 @@ class JakeoCard extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     if (first) this._subscribe();
+    this._subscribeNow();
     this._updateNow();
+  }
+
+  /* Ce que joue l'appareil : titre, auteur, état et position, relus par l'intégration. */
+  _subscribeNow() {
+    const launcher = this._config.launcher;
+    if (this._nowUnsub || this._nowOff || !launcher || !this._hass || !this._hass.connection || !this.isConnected) return;
+    const unsub = this._hass.connection.subscribeMessage((data) => this._onNow(data), { type: "jakeo/now", entity_id: launcher });
+    this._nowUnsub = unsub;
+    // Appareil d'une autre intégration, ou ancienne version : la barre garde ses autres sources.
+    unsub.catch(() => {
+      if (this._nowUnsub === unsub) this._nowUnsub = null;
+      this._nowOff = true;
+      this._updateNow();
+    });
+  }
+
+  _onNow(data) {
+    const before = this._playingKey();
+    this._nowKnown = true;
+    this._nowInfo = data.now ? { ...data.now, picture: data.picture || null, at: Date.now() } : null;
+    const changes = data.seen_changes || 0;
+    if (this._seenChanges !== undefined && changes !== this._seenChanges) this._onSeenChanged();
+    this._seenChanges = changes;
+    this._updateNow();
+    if (this._playingKey() !== before) this._renderGrid();
+  }
+
+  _playingKey() {
+    const now = this._nowInfo;
+    return now ? `${now.title}|${now.artist || ""}|${now.state}` : "";
+  }
+
+  _onSeenChanged() { /* seule la carte YouTube suit les vidéos vues */ }
+
+  /* Vrai si ce titre est celui que la télé joue (le film, ou la série de l'épisode). */
+  _isPlaying(title) {
+    const now = this._nowInfo;
+    if (!now || !title) return false;
+    const wanted = fold(title);
+    return fold(now.title) === wanted || (!!now.artist && fold(now.artist) === wanted);
+  }
+
+  _playingBadge() {
+    return el("div", "playing", this._nowInfo && this._nowInfo.state === "paused" ? "❚❚ En pause" : "▶ En lecture");
   }
 
   connectedCallback() {
     this._subscribe();
+    this._subscribeNow();
     if (!this._onResize) {
       this._onResize = () => {
         if (this._config.fit_height && this._config.layout === "rows") this._renderGrid();
@@ -320,6 +388,13 @@ class JakeoCard extends HTMLElement {
     window.removeEventListener("resize", this._onResize);
     clearInterval(this._tick);
     this._tick = null;
+    if (this._volAway) document.removeEventListener("pointerdown", this._volAway, true);
+    this._volAway = null;
+    this._volOpen = false;
+    if (this._nowUnsub) {
+      this._nowUnsub.then((unsub) => unsub()).catch(() => {});
+      this._nowUnsub = null;
+    }
     if (this._unsub) {
       this._unsub.then((unsub) => unsub()).catch(() => {});
       this._unsub = null;
@@ -438,7 +513,9 @@ class JakeoCard extends HTMLElement {
     this._now = el("div", "now");
     this._now.style.display = "none";
     this._nowSig = null;
-    card.append(this._banner, this._header, this._toolbar, this._body, this._now);
+    this._vol = el("div", "vol");
+    this._vol.style.display = "none";
+    card.append(this._banner, this._header, this._toolbar, this._body, this._now, this._vol);
     this._card = card;
     this._refresh();
   }
@@ -510,6 +587,7 @@ class JakeoCard extends HTMLElement {
       seen.title = "Vu";
       poster.appendChild(seen);
     }
+    if (this._isPlaying(item.title)) poster.appendChild(this._playingBadge());
     if (item.resuming) { /* la bande « Reprendre » montre le temps restant */ }
     else if (item.unseen) poster.appendChild(el("div", "episodes", `${item.unseen} ép. non vu${item.unseen > 1 ? "s" : ""}`));
     else if (item.episodes > 1) poster.appendChild(el("div", "episodes", `${item.episodes} ép.`));
@@ -705,6 +783,7 @@ class JakeoCard extends HTMLElement {
       else if (item.year) facts.push(String(item.year));
       if (item.resuming) facts.push(remaining(item.resuming.left));
       else if (item.unseen) facts.push(`${item.unseen} ép. non vu${item.unseen > 1 ? "s" : ""}`);
+      if (this._isPlaying(item.title)) art.appendChild(this._playingBadge());
       card.append(art, el("div", "t", item.title), el("div", "m", facts.join(" · ") || "\u00a0"));
       card.addEventListener("click", () => {
         if (card.dataset.center === "1") this._open(item);
@@ -815,20 +894,27 @@ class JakeoCard extends HTMLElement {
     this._open(item, { libs, text: `🎲 Au hasard · parmi ${pool.length} titre${pool.length > 1 ? "s" : ""}${some ? " non vu" + (pool.length > 1 ? "s" : "") : ""}` });
   }
 
-  /* Lecture en cours : le lecteur Plex, sinon l'appareil quand Plex y est ouvert. */
+  /* Lecture en cours, la même pour toutes les cartes : le lecteur Plex s'il joue,
+     sinon ce que l'appareil dit jouer, quelle que soit l'application. */
   _nowState() {
     const { player, launcher, launcher_source: source } = this._config;
     if (!this._hass || !this._config.show_player) return null;
     const active = (st) => st && ["playing", "paused", "buffering"].includes(st.state);
     const plex = player && this._hass.states[player];
-    if (active(plex)) return plex;
     const tv = launcher && this._hass.states[launcher];
-    if (active(tv) && (!source || tv.attributes.app_id === source || tv.attributes.source === source)) return tv;
+    const now = this._nowInfo;
+    if (plex && plex.state === "playing") return plex;
+    if (now && tv && !(active(plex) && /plex/i.test(now.app))) return { ...tv, state: now.state };
+    if (active(plex)) return plex;
+    // L'appareil joue sans dire quoi : la barre reste, avec le nom de l'application.
+    if (active(tv) && (this._nowKnown || !source || tv.attributes.app_id === source || tv.attributes.source === source)) return tv;
     return null;
   }
 
   /* Titre en cours d'après le capteur du serveur Plex (un attribut par lecteur). */
   _sessionTitle() {
+    const now = this._nowInfo;
+    if (now) return now.artist ? `${now.title} · ${now.artist}` : now.title;
     const st = this._config.sessions && this._hass && this._hass.states[this._config.sessions];
     if (!st) return "";
     const skip = ["friendly_name", "unit_of_measurement", "icon", "restored", "supported_features"];
@@ -837,6 +923,10 @@ class JakeoCard extends HTMLElement {
   }
 
   _position(st) {
+    const now = this._nowInfo;
+    if (now && st.entity_id === this._config.launcher) {
+      return now.position + (now.state === "playing" ? (Date.now() - now.at) / 1000 : 0);
+    }
     const a = st.attributes;
     if (typeof a.media_position !== "number") return null;
     let pos = a.media_position;
@@ -855,7 +945,8 @@ class JakeoCard extends HTMLElement {
       this._tick = null;
     } else {
       const a = st.attributes;
-      const sig = [this._sessionTitle(), st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
+      const sound = this._volumeState();
+      const sig = [sound && sound.entity_id, sound && sound.attributes.is_volume_muted, this._volOpen, this._nowPicture(st), this._sessionTitle(), st.entity_id, st.state, a.media_title, a.media_series_title, a.is_volume_muted, a.media_position_updated_at, a.media_duration, a.supported_features].join("|");
       if (sig !== this._nowSig) {
         this._nowSig = sig;
         this._drawNow(st);
@@ -867,8 +958,100 @@ class JakeoCard extends HTMLElement {
       this._now.style.width = `${width}px`;
       if (!this._tick && this.isConnected) this._tick = setInterval(() => this._tickNow(), 1000);
     }
+    this._updateVolume(st);
     this._body.style.paddingBottom = st ? "80px" : "";
     if (!!st !== was && this._config.layout === "rows" && this._config.fit_height) this._renderGrid();
+  }
+
+  /* Appareil choisi pour le son (enceintes, ampli, télé…), s'il sait régler son volume. */
+  _volumeState() {
+    const st = this._config.volume && this._hass && this._hass.states[this._config.volume];
+    if (!st || st.state === "unavailable" || !((st.attributes.supported_features || 0) & 4)) return null;
+    return st;
+  }
+
+  /* Fenêtre du volume : un curseur et son pourcentage, accrochés au bouton de la barre. */
+  _updateVolume(playing) {
+    const sound = playing && this._volOpen ? this._volumeState() : null;
+    if (!sound) {
+      this._vol.style.display = "none";
+      if (!playing) this._volOpen = false;
+      if (this._volAway) {
+        document.removeEventListener("pointerdown", this._volAway, true);
+        this._volAway = null;
+      }
+      return;
+    }
+    const a = sound.attributes;
+    if (this._volFor !== sound.entity_id) {
+      this._volFor = sound.entity_id;
+      const call = (service, data) => this._hass.callService("media_player", service, { entity_id: this._volFor, ...data }).catch(() => {});
+      const name = el("div", "name");
+      const slider = el("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.step = "1";
+      slider.setAttribute("aria-label", "Volume");
+      const pct = el("div", "pct");
+      const send = () => {
+        clearTimeout(this._volTimer);
+        this._volTimer = null;
+        this._volSent = Date.now();
+        call("volume_set", { volume_level: Number(slider.value) / 100 });
+      };
+      slider.addEventListener("input", () => {
+        pct.textContent = `${slider.value} %`;
+        this._volHeld = true;
+        // Pendant le glissement, un envoi au plus toutes les 400 ms.
+        if (!this._volTimer) this._volTimer = setTimeout(send, 400);
+      });
+      slider.addEventListener("change", () => {
+        this._volHeld = false;
+        send();
+      });
+      const mute = el("button", "key");
+      mute.addEventListener("click", () => {
+        const now = this._volumeState();
+        if (now) call("volume_mute", { is_volume_muted: !now.attributes.is_volume_muted });
+      });
+      this._volParts = { name, slider, pct, mute };
+      this._vol.replaceChildren(name, mute, slider, pct);
+    }
+    const { name, slider, pct, mute } = this._volParts;
+    name.textContent = a.friendly_name || sound.entity_id;
+    mute.style.display = (a.supported_features || 0) & 8 ? "" : "none";
+    mute.textContent = a.is_volume_muted ? "🔇" : "🔊";
+    mute.title = a.is_volume_muted ? "Remettre le son" : "Couper le son";
+    // Le curseur suit l'appareil, sauf pendant qu'on le tient ou juste après un envoi.
+    if (!this._volHeld && Date.now() - (this._volSent || 0) > 2500 && typeof a.volume_level === "number") {
+      slider.value = String(Math.round(a.volume_level * 100));
+      pct.textContent = `${slider.value} %`;
+    } else if (!pct.textContent) pct.textContent = `${slider.value} %`;
+    this._vol.style.display = "";
+    // Placée au-dessus du bouton, sans sortir de l'écran ; la pointe vise le bouton.
+    const button = this._now.querySelector(".volkey");
+    const at = button ? button.getBoundingClientRect() : this._now.getBoundingClientRect();
+    const middle = at.left + at.width / 2;
+    const width = this._vol.getBoundingClientRect().width;
+    const left = Math.max(10, Math.min(window.innerWidth - width - 10, middle - width + 40));
+    this._vol.style.left = `${left}px`;
+    this._vol.style.setProperty("--tip", `${Math.max(18, Math.min(width - 18, middle - left))}px`);
+    if (!this._volAway) {
+      this._volAway = (ev) => {
+        const path = ev.composedPath();
+        if (path.includes(this._vol) || path.some((node) => node.classList && node.classList.contains("volkey"))) return;
+        this._volOpen = false;
+        this._updateNow();
+      };
+      document.addEventListener("pointerdown", this._volAway, true);
+    }
+  }
+
+  /* Miniature de ce qui joue : celle que l'intégration a trouvée, sinon celle du lecteur. */
+  _nowPicture(st) {
+    return (this._nowInfo && this._nowInfo.picture) || st.attributes.entity_picture_local
+      || (st.entity_id === this._config.player && st.attributes.entity_picture) || "";
   }
 
   _drawNow(st) {
@@ -900,8 +1083,31 @@ class JakeoCard extends HTMLElement {
     else key("▶", "Lecture", () => call(features & 16384 ? "media_play" : "media_play_pause"), true);
     if (seekable) key("+30", "Avancer de 30 secondes", seek(30));
     if (features & 4096) key("■", "Arrêter", () => call("media_stop"));
-    if (features & 8) key(a.is_volume_muted ? "🔇" : "🔊", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
-    this._now.replaceChildren(what, keys);
+    const sound = this._volumeState();
+    if (sound) {
+      key(sound.attributes.is_volume_muted ? "🔇" : "🔊", `Volume · ${sound.attributes.friendly_name || sound.entity_id}`, (ev) => {
+        ev.stopPropagation();
+        this._volOpen = !this._volOpen;
+        this._updateNow();
+      });
+      keys.lastChild.classList.add("volkey");
+      if (this._volOpen) keys.lastChild.classList.add("on");
+    } else if (features & 8) key(a.is_volume_muted ? "🔇" : "🔊", a.is_volume_muted ? "Remettre le son" : "Couper le son", () => call("volume_mute", { is_volume_muted: !a.is_volume_muted }));
+    const parts = [what, keys];
+    const picture = this._nowPicture(st);
+    if (picture) {
+      const mini = el("img", "mini");
+      mini.alt = "";
+      mini.src = picture;
+      // Image introuvable : la barre reprend sa forme sans miniature.
+      mini.addEventListener("error", () => {
+        mini.remove();
+        this._now.classList.remove("pic");
+      });
+      parts.unshift(mini);
+    }
+    this._now.classList.toggle("pic", !!picture);
+    this._now.replaceChildren(...parts);
     this._tickNow();
   }
 
@@ -1227,6 +1433,7 @@ const YT_STYLE = `
     border: 0; border-radius: 9px; background: none; cursor: pointer; font: inherit;
     font-size: 14.5px; color: var(--primary-text-color); text-align: left; }
   .menu button.on { background: var(--secondary-background-color); }
+  .vid.done .thumb img { opacity: .45; }
   .sheet .video { border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: #222; margin-bottom: 14px; }
   .sheet .video img { width: 100%; height: 100%; object-fit: cover; display: block; }
 `;
@@ -1264,6 +1471,7 @@ class JakeoYoutubeCard extends JakeoCard {
         { name: "show_player", selector: { boolean: {} } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "app", selector: { text: {} } },
+        { name: "volume", selector: { entity: { domain: "media_player" } } },
       ],
       computeLabel: (schema) =>
         ({
@@ -1278,6 +1486,7 @@ class JakeoYoutubeCard extends JakeoCard {
           show_player: "Afficher la barre de lecture",
           launcher: "Appareil Android TV / Fire TV pour « Lire sur la télé »",
           app: "Application YouTube de cet appareil",
+          volume: "Appareil du son (enceintes, ampli, télé) pour le volume de la barre de lecture",
         })[schema.name],
     };
   }
@@ -1287,7 +1496,7 @@ class JakeoYoutubeCard extends JakeoCard {
       hero: true, max: 40, days: 30, video_width: 205, show_search: true, show_refresh: true,
       show_player: true, app: "com.amazon.firetv.youtube", ...config,
     };
-    // La barre de lecture n'apparaît que lorsque l'appareil est dans l'appli YouTube.
+    // Sans relecture de l'appareil, la barre n'apparaît que lorsqu'il est dans l'appli YouTube.
     this._config.launcher_source = this._config.app;
     this._channel = "";
     this._query = this._query || "";
@@ -1306,6 +1515,7 @@ class JakeoYoutubeCard extends JakeoCard {
 
   connectedCallback() {
     this._subscribe();
+    this._subscribeNow();
     if (!this._onResize) this._onResize = () => this._renderGrid();
     window.addEventListener("resize", this._onResize);
     if (!this._poll) this._poll = setInterval(() => this._load(false), YT_POLL);
@@ -1365,9 +1575,15 @@ class JakeoYoutubeCard extends JakeoCard {
       await this._load(true);
       this._refreshEl.disabled = false;
     });
+    this._seenEl = el("button", "chip", "Vues");
+    this._seenEl.title = "Afficher aussi les vidéos déjà vues";
+    this._seenEl.addEventListener("click", () => {
+      this._showSeen = !this._showSeen;
+      this._refresh();
+    });
     this._whoEl = el("button", "chip who");
     this._whoEl.addEventListener("click", () => this._toggleMenu());
-    this._toolbar.append(this._searchEl, this._refreshEl, this._whoEl);
+    this._toolbar.append(this._searchEl, this._seenEl, this._refreshEl, this._whoEl);
 
     this._body = el("div");
     this._banner = el("div", "banner");
@@ -1379,7 +1595,9 @@ class JakeoYoutubeCard extends JakeoCard {
     this._now = el("div", "now");
     this._now.style.display = "none";
     this._nowSig = null;
-    card.append(this._banner, this._header, this._toolbar, this._body, this._now);
+    this._vol = el("div", "vol");
+    this._vol.style.display = "none";
+    card.append(this._banner, this._header, this._toolbar, this._body, this._now, this._vol);
     this._card = card;
     this._refresh();
   }
@@ -1453,6 +1671,9 @@ class JakeoYoutubeCard extends JakeoCard {
     this._toolbar.style.display = !this._error && accounts.length ? "" : "none";
     this._searchEl.style.display = this._config.show_search ? "" : "none";
     this._refreshEl.style.display = this._config.show_refresh ? "" : "none";
+    this._seen = new Set((this._data && this._data.seen) || []);
+    this._seenEl.style.display = this._seen.size ? "" : "none";
+    this._seenEl.className = "chip" + (this._showSeen ? " on" : "");
     const current = this._current(accounts);
     this._whoEl.style.display = accounts.length > 1 ? "" : "none";
     const name = current ? current.title : "Tous";
@@ -1463,12 +1684,29 @@ class JakeoYoutubeCard extends JakeoCard {
     this._updateNow();
   }
 
+  _onSeenChanged() {
+    this._load(false);
+  }
+
+  /* Une vidéo joue si la télé affiche son titre ; l'auteur départage deux titres identiques. */
+  _videoPlaying(video, channel) {
+    const now = this._nowInfo;
+    if (!now || fold(now.title) !== fold(video.title)) return false;
+    return !now.artist || !channel || fold(now.artist) === fold(channel.title);
+  }
+
   _video(video, channels, now, eager) {
-    const cell = el("div", "vid");
+    const seen = this._seen && this._seen.has(video.id);
+    const cell = el("div", seen ? "vid done" : "vid");
     const thumb = el("div", "thumb");
     thumb.appendChild(this._thumb(video, eager));
-    if (Date.parse(video.published) > this._since) thumb.appendChild(el("div", "badge", "Nouveau"));
     const channel = channels.get(video.channel);
+    if (seen) {
+      const mark = el("div", "seen", "✓");
+      mark.title = "Vue";
+      thumb.appendChild(mark);
+    } else if (Date.parse(video.published) > this._since) thumb.appendChild(el("div", "badge", "Nouveau"));
+    if (this._videoPlaying(video, channel)) thumb.appendChild(this._playingBadge());
     cell.append(thumb, el("div", "vt", video.title), el("div", "vm", `${channel ? channel.title : ""} · ${when(video.published, now)}`));
     cell.title = video.title;
     cell.addEventListener("click", () => this._openVideo(video, channel));
@@ -1516,10 +1754,12 @@ class JakeoYoutubeCard extends JakeoCard {
     const mine = this._data.videos.filter((video) => channels.has(video.channel));
     // Le fil ne garde que les derniers jours ; la recherche et « Par chaîne » voient tout.
     const days = Number(this._config.days) || 0;
+    const seen = this._seen || new Set();
     const oldest = days > 0 ? now.getTime() - days * 86400000 : 0;
     const videos = query
       ? mine.filter((video) => fold(video.title).includes(query) || fold(channels.get(video.channel).title).includes(query))
-      : mine.filter((video) => Date.parse(video.published) >= oldest);
+      : mine.filter((video) => Date.parse(video.published) >= oldest
+        && (this._showSeen || !seen.has(video.id) || this._videoPlaying(video, channels.get(video.channel))));
     const plural = (n) => `${n} vidéo${n > 1 ? "s" : ""}`;
     const parts = [];
 
@@ -1529,7 +1769,7 @@ class JakeoYoutubeCard extends JakeoCard {
       parts.push(hero);
     }
     if (!videos.length) {
-      const none = !mine.length ? "Aucune vidéo pour l'instant : les flux des chaînes n'ont pas répondu." : `Aucune vidéo sortie ces ${days} derniers jours.`;
+      const none = !mine.length ? "Aucune vidéo pour l'instant : les flux des chaînes n'ont pas répondu." : `Aucune vidéo à voir sur ces ${days} derniers jours.`;
       parts.push(el("div", "empty", query ? "Aucune vidéo ne correspond à cette recherche." : none));
     } else {
       parts.push(this._strip(query ? "Résultats" : "Abonnements", query ? plural(videos.length) : "dans l'ordre de publication →", videos, channels, now));
@@ -1586,6 +1826,7 @@ class JakeoYoutubeCard extends JakeoCard {
       art.appendChild(this._thumb(video, true, true));
       if (Date.parse(video.published) > this._since) art.appendChild(el("div", "badge", "Nouveau"));
       const channel = channels.get(video.channel);
+      if (this._videoPlaying(video, channel)) art.appendChild(this._playingBadge());
       card.append(art, el("div", "t", video.title), el("div", "m", `${channel ? channel.title : ""} · ${when(video.published, now)}`));
       card.addEventListener("click", () => {
         if (card.dataset.center === "1") this._openVideo(video, channel);
@@ -1624,9 +1865,22 @@ class JakeoYoutubeCard extends JakeoCard {
     open.target = "_blank";
     open.rel = "noopener noreferrer";
     open.style.textDecoration = "none";
+    const seen = this._seen && this._seen.has(video.id);
+    const mark = el("button", "btn", seen ? "Remettre dans le fil" : "✓ Marquer comme vue");
+    mark.addEventListener("click", async () => {
+      mark.disabled = true;
+      try {
+        await this._hass.callWS({ type: "jakeo/youtube_seen", video_id: video.id, seen: !seen });
+        this._close();
+        await this._load(false);
+      } catch (err) {
+        status.textContent = (err && err.message) || "Marquage impossible.";
+        mark.disabled = false;
+      }
+    });
     const close = el("button", "btn", "Fermer");
     close.addEventListener("click", () => this._close());
-    actions.append(open, close, status);
+    actions.append(open, mark, close, status);
     sheet.append(picture, el("h2", null, video.title), el("div", "meta", facts.filter(Boolean).join(" · ")), actions);
     overlay.appendChild(sheet);
     this._overlay = overlay;
@@ -1664,7 +1918,7 @@ class JakeoYoutubeCard extends JakeoCard {
 
   /* Titre affiché dans la barre de lecture quand l'appareil n'en donne pas. */
   _sessionTitle() {
-    return this._launched || "";
+    return super._sessionTitle() || this._launched || "";
   }
 
   getGridOptions() {
