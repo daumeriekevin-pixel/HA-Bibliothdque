@@ -1,4 +1,4 @@
-"""Bibliothèque : vos dossiers vidéo dans Home Assistant, sans API."""
+"""Jakeo : vos dossiers vidéo dans Home Assistant, sans API."""
 
 from __future__ import annotations
 

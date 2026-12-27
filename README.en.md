@@ -1,6 +1,6 @@
 <p align="center"><img src="custom_components/bibliotheque/brand/icon.png" width="96" alt=""></p>
 
-# Bibliothèque for Home Assistant
+# Jakeo for Home Assistant
 
 [Français](README.md) · **English**
 
@@ -26,7 +26,7 @@ The setup screens are in English and French; the card itself is in French.
    (usage "Media", SMB or NFS share of the NAS). The share appears under `/media/<name>`.
 2. In HACS / Marketplace: add this repository as a custom repository (type *Integration*),
    install it, then restart Home Assistant.
-3. Settings → Devices & services → **Add integration** → "Bibliothèque".
+3. Settings → Devices & services → **Add integration** → "Jakeo".
    Give a name, tick one or more folders, choose *Movies* or *Series*.
 
 Folders can be changed later with the integration's **Configure** button.

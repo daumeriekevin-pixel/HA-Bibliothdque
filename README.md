@@ -1,6 +1,6 @@
 <p align="center"><img src="custom_components/bibliotheque/brand/icon.png" width="96" alt=""></p>
 
-# Bibliothèque pour Home Assistant
+# Jakeo pour Home Assistant
 
 **Français** · [English](README.en.md)
 
@@ -24,7 +24,7 @@ Aucun compte ni jeton à saisir : uniquement des fichiers, et votre Plex local p
    (usage « Média », partage SMB ou NFS du NAS). Le partage apparaît sous `/media/<nom>`.
 2. Dans HACS / Marketplace : ajouter ce dépôt comme dépôt personnalisé (type *Intégration*),
    l'installer, puis redémarrer Home Assistant.
-3. Paramètres → Appareils et services → **Ajouter une intégration** → « Bibliothèque ».
+3. Paramètres → Appareils et services → **Ajouter une intégration** → « Jakeo ».
    Donnez un nom, cochez un ou plusieurs dossiers, choisissez *Films* ou *Séries*.
 
 Les dossiers se modifient ensuite par le bouton **Configurer** de l'intégration.

@@ -1,5 +1,5 @@
-/* Carte « Bibliothèque » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.7.3";
+/* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
+const CARD_VERSION = "0.7.4";
 
 const STYLE = `
   :host { display: block; }
@@ -340,7 +340,7 @@ class BibliothequeCard extends HTMLElement {
     );
     this._unsub.catch((err) => {
       this._unsub = null;
-      this._error = (err && err.message) || "Intégration Bibliothèque indisponible";
+      this._error = (err && err.message) || "Intégration Jakeo indisponible";
       this._refresh();
     });
   }
@@ -556,7 +556,7 @@ class BibliothequeCard extends HTMLElement {
     if (this._error) return this._message(this._error);
     if (!this._libraries) return this._message("Chargement…");
     if (!this._libraries.length)
-      return this._message("Aucune bibliothèque configurée. Ajoutez l'intégration « Bibliothèque » dans Paramètres → Appareils et services.");
+      return this._message("Aucune bibliothèque configurée. Ajoutez l'intégration « Jakeo » dans Paramètres → Appareils et services.");
     if (!libs.length) return this._message(`Bibliothèque « ${this._config.library} » introuvable.`);
     if (this._config.layout === "rows") return this._renderRows(libs);
 
@@ -1196,7 +1196,7 @@ if (!customElements.get("bibliotheque-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "bibliotheque-card",
-    name: "Bibliothèque",
+    name: "Jakeo",
     description: "Mur d'affiches de vos films et séries",
     preview: false,
   });
