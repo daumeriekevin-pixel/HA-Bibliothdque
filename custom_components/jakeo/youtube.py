@@ -18,6 +18,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 
@@ -29,6 +30,8 @@ FEED_TTL = 900  # un flux n'est relu qu'au bout d'un quart d'heure
 FEED_MIN = 60  # même sur demande, pas plus d'une lecture par minute
 FEED_TIMEOUT = 15
 FEED_PARALLEL = 6
+SEEN_AFTER = 180  # secondes de lecture au-delà desquelles une vidéo quittée est « vue »
+SEEN_KEEP = 120 * 86400  # les vidéos vues sont oubliées au bout de quatre mois
 CHANNEL_ID = re.compile(r"UC[0-9A-Za-z_-]{22}")
 VIDEO_ID = re.compile(r"[0-9A-Za-z_-]{11}")
 _NS = {
@@ -160,4 +163,66 @@ async def async_feed(hass: HomeAssistant, refresh: bool = False) -> dict[str, An
             for video in data.get("videos", []):
                 videos.setdefault(video["id"], video)
     ordered = sorted(videos.values(), key=lambda video: video["published"], reverse=True)
-    return {"accounts": found, "videos": ordered, "failed": failed}
+    seen = await _seen(hass)
+    return {
+        "accounts": found,
+        "videos": ordered,
+        "failed": failed,
+        "seen": [video["id"] for video in ordered if video["id"] in seen],
+    }
+
+
+async def _seen(hass: HomeAssistant) -> dict[str, float]:
+    """Vidéos vues (identifiant → date), gardées d'un redémarrage à l'autre."""
+    state = hass.data.setdefault(f"{DOMAIN}_youtube_seen", {})
+    if "seen" not in state:
+        state["store"] = Store(hass, 1, f"{DOMAIN}.youtube")
+        saved = await state["store"].async_load() or {}
+        limit = time.time() - SEEN_KEEP
+        # Un autre appel a pu charger la liste pendant la lecture du fichier.
+        state.setdefault("seen", {k: v for k, v in saved.get("seen", {}).items() if v > limit})
+    return state["seen"]
+
+
+async def async_set_seen(hass: HomeAssistant, video_id: str, seen: bool) -> bool:
+    """Marque une vidéo vue ou non vue ; dit si quelque chose a changé."""
+    known = await _seen(hass)
+    if seen == (video_id in known):
+        return False
+    if seen:
+        known[video_id] = time.time()
+    else:
+        del known[video_id]
+    state = hass.data[f"{DOMAIN}_youtube_seen"]
+    state["changes"] = state.get("changes", 0) + 1  # les cartes relisent alors le fil
+    state["store"].async_delay_save(lambda: {"seen": dict(known)}, 5)
+    return True
+
+
+def _find(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
+    """Identifiant de la vidéo qui porte ce titre, de préférence sur cette chaîne."""
+    match = None
+    for data in hass.data.get(f"{DOMAIN}_youtube", {}).values():
+        for video in data.get("videos", []):
+            if video["title"] == title:
+                if artist and data.get("name") == artist:
+                    return video["id"]
+                match = match or video["id"]
+    return match
+
+
+async def async_played(hass: HomeAssistant, entity_id: str, now: dict[str, Any] | None) -> None:
+    """Suit ce que joue un appareil : une vidéo quittée après un moment devient « vue »."""
+    track = hass.data.setdefault(f"{DOMAIN}_youtube_track", {})
+    video_id = None
+    if now and "youtube" in now["app"]:
+        video_id = _find(hass, now["title"], now["artist"])
+    before = track.get(entity_id)
+    if before and before["id"] != video_id and before["position"] >= SEEN_AFTER:
+        await async_set_seen(hass, before["id"], True)
+    if video_id is None:
+        track.pop(entity_id, None)
+    elif before and before["id"] == video_id:
+        before["position"] = max(before["position"], now["position"])
+    else:
+        track[entity_id] = {"id": video_id, "position": now["position"]}

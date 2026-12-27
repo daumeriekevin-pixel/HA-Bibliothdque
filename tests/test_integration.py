@@ -762,3 +762,137 @@ async def test_youtube_feed_failure(hass, tmp_path, hass_ws_client, aioclient_mo
     assert [video["title"] for video in result["videos"]] == ["Seule"]
     assert result["failed"] == 1
     account.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+# Relevé réel d'une Fire TV : chaque session y figure deux fois, YouTube est en lecture.
+SESSIONS = """  package=com.spotify.tv.android
+  active=false
+  state=PlaybackState {state=0, position=33450, buffered position=0, speed=1.0, updated=511302471, actions=2368383, custom actions=[], active item id=-1, error=null}
+  metadata:size=12, description=The Mail Delivery Song, Thomas & Friends, All Engines Go
+  package=com.amazon.firetv.youtube
+  active=true
+  state=PlaybackState {state=3, position=945766, buffered position=0, speed=1.0, updated=512145779, actions=383, custom actions=[], active item id=-1, error=null}
+  metadata:size=4, description=Récente, avec une virgule, Chaîne A, null
+Sessions Stack - have 2 sessions:
+    package=com.amazon.firetv.youtube
+    active=true
+    state=PlaybackState {state=3, position=945766, buffered position=0, speed=1.0, updated=512145779, actions=383, custom actions=[], active item id=-1, error=null}
+    metadata:size=4, description=Récente, avec une virgule, Chaîne A, null
+UPTIME
+512630.94 1694663.05
+"""
+
+
+def test_parse_sessions():
+    from custom_components.jakeo.now import parse_sessions
+
+    assert parse_sessions(SESSIONS, "com.amazon.firetv.youtube") == {
+        "app": "com.amazon.firetv.youtube",
+        "title": "Récente, avec une virgule",
+        "artist": "Chaîne A",
+        "state": "playing",
+        "position": 1431,  # 945,8 s au dernier changement, plus 485,2 s écoulées depuis
+    }
+    paused = SESSIONS.replace("state=3", "state=2")
+    assert parse_sessions(paused)["state"] == "paused"
+    assert parse_sessions(paused)["position"] == 946  # en pause, la position ne court pas
+    assert parse_sessions(SESSIONS.replace("active=true", "active=false")) is None
+    assert parse_sessions("") is None
+    # Réponse telle que la commande la renvoie : lignes raccourcies, sans retrait.
+    short = (
+        "package=com.amazon.firetv.youtube\nactive=true\n"
+        "state=PlaybackState {state=3, position=1583508, buffered position=0, speed=1.0, updated=512847465\n"
+        'metadata:size=4, description=CE QUE VOUS N\'AVEZ PAS VU DANS "1 ÉTOILE" (En Allemagne), Lil Joyca, null\n'
+        "UPTIME\n513147.06 1696041.77\n"
+    )
+    found = parse_sessions(short)
+    assert found["title"] == 'CE QUE VOUS N\'AVEZ PAS VU DANS "1 ÉTOILE" (En Allemagne)'
+    assert found["artist"] == "Lil Joyca" and found["position"] == 1883
+    assert parse_sessions("n'importe quoi\nUPTIME\npas un nombre") is None
+
+
+async def test_now_playing(hass, tmp_path, hass_ws_client, aioclient_mock):
+    """La carte reçoit ce que joue la télé ; une vidéo quittée après un moment devient « vue »."""
+    from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.jakeo.now import watcher
+
+    one = "UC" + "a" * 22
+    account = MockConfigEntry(
+        domain="youtube", title="Compte", state=ConfigEntryState.LOADED,
+        subentries_data=[ConfigSubentryData(data={}, subentry_type="channel", title="Chaîne A", unique_id=one)],
+    )
+    account.add_to_hass(hass)
+    aioclient_mock.get(
+        f"{YT_FEED}?playlist_id=UULF{'a' * 22}",
+        text=_yt_feed("Chaîne A", [
+            ("aaaaaaaaaa1", "Récente, avec une virgule", "2026-12-27T18:00:00+00:00", 7, False),
+            ("aaaaaaaaaa2", "Autre", "2026-12-26T18:00:00+00:00", 7, False),
+        ]),
+    )
+    registry = er.async_get(hass)
+    tv = registry.async_get_or_create("media_player", "androidtv", "tv").entity_id
+    other = registry.async_get_or_create("media_player", "cast", "x").entity_id
+    answer = {"text": SESSIONS, "calls": 0}
+
+    async def _adb(call):
+        answer["calls"] += 1
+        hass.states.async_set(tv, "playing", {"app_id": "com.amazon.firetv.youtube", "adb_response": answer["text"]})
+
+    hass.services.async_register("androidtv", "adb_command", _adb)
+    hass.states.async_set(tv, "playing", {"app_id": "com.amazon.firetv.youtube"})
+    touch(tmp_path / "Dune (2021).mkv")
+    await _create(hass, tmp_path)
+    client = await hass_ws_client(hass)
+
+    await client.send_json({"id": 1, "type": "jakeo/youtube"})
+    assert (await client.receive_json())["result"]["seen"] == []
+
+    # Un appareil d'une autre intégration est refusé : aucune commande ne lui est envoyée.
+    await client.send_json({"id": 2, "type": "jakeo/now", "entity_id": other})
+    assert (await client.receive_json())["error"]["code"] == "not_supported"
+
+    await client.send_json({"id": 3, "type": "jakeo/now", "entity_id": tv})
+    assert (await client.receive_json())["success"]
+    assert (await client.receive_json())["event"]["now"] is None  # avant la première lecture
+    event = (await client.receive_json())["event"]
+    assert event["now"]["title"] == "Récente, avec une virgule"
+    assert event["now"]["position"] == 1431 and event["seen_changes"] == 0
+    assert answer["calls"] == 1
+
+    # La télé passe à autre chose : la vidéo, lue plus de trois minutes, est marquée vue.
+    answer["text"] = SESSIONS.replace("Récente, avec une virgule", "Autre").replace("position=945766", "position=1000").replace("512630.94", "512146.00")
+    watch = watcher(hass)
+    watch._read.clear()
+    await watch.async_read(tv)
+    event = (await client.receive_json())["event"]
+    assert event["now"]["title"] == "Autre" and event["seen_changes"] == 1
+    await client.send_json({"id": 4, "type": "jakeo/youtube"})
+    assert (await client.receive_json())["result"]["seen"] == ["aaaaaaaaaa1"]
+
+    # « Autre » n'a joué que quelques secondes : quittée, elle ne devient pas « vue ».
+    hass.states.async_set(tv, "off", {})
+    watch._read.clear()
+    await watch.async_read(tv)
+    assert (await client.receive_json())["event"]["now"] is None
+    assert answer["calls"] == 2  # appareil éteint : aucune commande envoyée
+
+    # Sans carte ouverte ni vidéo suivie, l'appareil n'est plus relu.
+    hass.states.async_set(tv, "playing", {"app_id": "com.amazon.firetv.youtube"})
+    assert watch.cards[tv] == 1
+    await client.send_json({"id": 8, "type": "unsubscribe_events", "subscription": 3})
+    assert (await client.receive_json())["success"]
+    assert watch.cards[tv] == 0
+    watch._read.clear()
+    await watch._tick(None)
+    assert answer["calls"] == 2
+
+    # Marquage à la main, dans un sens puis dans l'autre.
+    await client.send_json({"id": 9, "type": "jakeo/youtube_seen", "video_id": "aaaaaaaaaa2", "seen": True})
+    assert (await client.receive_json())["result"] == {"changed": True}
+    await client.send_json({"id": 10, "type": "jakeo/youtube_seen", "video_id": "aaaaaaaaaa1", "seen": False})
+    assert (await client.receive_json())["result"] == {"changed": True}
+    await client.send_json({"id": 11, "type": "jakeo/youtube"})
+    assert (await client.receive_json())["result"]["seen"] == ["aaaaaaaaaa2"]
+    account.mock_state(hass, ConfigEntryState.NOT_LOADED)

@@ -1,7 +1,7 @@
 """Constantes de l'intégration Jakeo."""
 
 DOMAIN = "jakeo"
-VERSION = "0.9.1"
+VERSION = "0.10.0"
 
 CONF_PATHS = "paths"
 CONF_KIND = "kind"
@@ -25,6 +25,7 @@ EVENT_NEW_MEDIA = "jakeo_nouveau_media"
 EVENT_SUMMARY = "jakeo_nouveautes"  # un résumé par lot d'ajouts
 SUMMARY_DELAY = 90  # secondes sans nouvel ajout avant d'envoyer le résumé
 SIGNAL_UPDATED = "jakeo_updated"
+SIGNAL_NOW = "jakeo_now"  # ce que joue un appareil a été relu
 
 FRONTEND_URL = "/jakeo_static/jakeo-card.js"
 POSTER_URL = "/api/jakeo/poster/{entry_id}/{token}/{item_id}"

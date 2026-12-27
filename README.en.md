@@ -123,7 +123,23 @@ max: 40                              # videos per strip
 days: 30                             # carousel and "Subscriptions": last days (0 = all)
 video_width: 205                     # thumbnail width, in pixels
 hero: true                           # carousel of the latest videos
+player: media_player.plex_…          # optional: the Plex player, as on the poster card
 ```
+
+## Now playing
+
+When `launcher` comes from the **Android Debug Bridge** integration, Jakeo asks the device what
+it is playing (title, author, state, position), every 30 seconds while a card is displayed.
+It only reads: nothing is started or interrupted.
+
+- The playback bar is the same on both cards: it shows what the TV is playing, film, episode
+  or YouTube video, even when started with the remote. Give both cards the same `launcher`
+  and `player`.
+- The poster or thumbnail of what is playing is marked "En lecture" or "En pause".
+- A YouTube video watched for at least three minutes on the TV, then left, becomes "seen": it
+  leaves the carousel and the "Subscriptions" strip. The "Vues" button shows them again; the
+  sheet lets you mark a video as seen or put it back. The device does not give the length of a
+  YouTube video: no progress line, and "seen" does not mean "watched to the end".
 
 ## Folders to ignore
 

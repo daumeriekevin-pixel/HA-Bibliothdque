@@ -22,8 +22,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from homeassistant.helpers.event import async_call_later
 
-from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_UPDATED, VERSION
-from .youtube import async_feed
+from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_NOW, SIGNAL_UPDATED, VERSION
+from .now import watcher
+from .youtube import async_feed, async_set_seen
 from .plex import async_download_poster, async_refresh_libraries, async_view_offset, plex_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +60,8 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_play)
     websocket_api.async_register_command(hass, ws_youtube)
     websocket_api.async_register_command(hass, ws_youtube_play)
+    websocket_api.async_register_command(hass, ws_youtube_seen)
+    websocket_api.async_register_command(hass, ws_now)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "jakeo/subscribe"})
@@ -205,6 +208,55 @@ async def ws_youtube_play(
         connection.send_error(msg["id"], "adb_failed", f"Commande refusée par l'appareil : {err}")
         return
     connection.send_result(msg["id"], {"uri": uri})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "jakeo/youtube_seen",
+        vol.Required("video_id"): vol.Match(r"^[0-9A-Za-z_-]{11}$"),
+        vol.Required("seen"): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_youtube_seen(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Marque une vidéo comme vue, ou la remet dans le fil."""
+    changed = await async_set_seen(hass, msg["video_id"], msg["seen"])
+    connection.send_result(msg["id"], {"changed": changed})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "jakeo/now", vol.Required("entity_id"): cv.entity_id}
+)
+@websocket_api.async_response
+async def ws_now(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Ce que joue un appareil Android TV / Fire TV, puis à nouveau à chaque relecture."""
+    watch = watcher(hass)
+    entity_id = msg["entity_id"]
+    if not watch.supported(entity_id):
+        connection.send_error(msg["id"], "not_supported", "Cet appareil ne vient pas de l'intégration Android TV.")
+        return
+
+    @callback
+    def _send(changed: str | None = None) -> None:
+        if changed in (None, entity_id):
+            connection.send_message(websocket_api.event_message(msg["id"], watch.payload(entity_id)))
+
+    disconnect = async_dispatcher_connect(hass, SIGNAL_NOW, _send)
+
+    @callback
+    def _stop() -> None:
+        disconnect()
+        watch.unwatch(entity_id)
+
+    connection.subscriptions[msg["id"]] = _stop
+    connection.send_result(msg["id"])
+    watch.watch(entity_id)
+    _send()
+    await watch.async_read(entity_id)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "jakeo/refresh"})

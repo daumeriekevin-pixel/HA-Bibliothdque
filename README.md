@@ -122,7 +122,24 @@ max: 40                              # vidéos par bande
 days: 30                             # carrousel et « Abonnements » : derniers jours (0 = tout)
 video_width: 205                     # largeur d'une vignette, en pixels
 hero: true                           # carrousel des dernières vidéos
+player: media_player.plex_…          # facultatif : le lecteur Plex, comme sur la carte des jaquettes
 ```
+
+## Lecture en cours
+
+Quand `launcher` vient de l'intégration **Android Debug Bridge**, Jakeo demande à l'appareil ce
+qu'il joue (titre, auteur, état, position), toutes les 30 secondes tant qu'une carte est
+affichée. C'est une simple lecture : rien n'est lancé ni interrompu.
+
+- La barre de lecture est la même sur les deux cartes : elle montre ce qui joue sur la télé,
+  film, épisode ou vidéo YouTube, même lancé à la télécommande. Donnez les mêmes `launcher` et
+  `player` aux deux cartes.
+- L'affiche ou la vignette de ce qui joue porte « En lecture » ou « En pause ».
+- Une vidéo YouTube regardée au moins trois minutes sur la télé, puis quittée, devient « vue » :
+  elle sort du carrousel et de la bande « Abonnements ». Le bouton « Vues » les réaffiche ; la
+  fiche permet de marquer une vidéo vue ou de la remettre dans le fil. L'appareil ne donne pas
+  la durée d'une vidéo YouTube : pas de barre de progression, et « vue » ne veut pas dire
+  « regardée jusqu'au bout ».
 
 ## Dossiers à ignorer
 
