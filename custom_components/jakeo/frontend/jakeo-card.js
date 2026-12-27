@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.10.1";
+const CARD_VERSION = "0.10.2";
 
 const STYLE = `
   :host { display: block; }
@@ -1840,8 +1840,9 @@ class JakeoYoutubeCard extends JakeoCard {
   _byChannel(videos, channels, now, plural) {
     const latest = new Map();
     for (const video of videos) if (!latest.has(video.channel)) latest.set(video.channel, video);
-    // Les chaînes les plus récemment actives d'abord, puis celles sans vidéo.
-    const order = [...latest.keys(), ...[...channels.keys()].filter((id) => !latest.has(id))];
+    // Les bulles dans l'ordre alphabétique, sans tenir compte des majuscules ni des accents.
+    const order = [...channels.keys()].sort((a, b) =>
+      channels.get(a).title.localeCompare(channels.get(b).title, "fr", { sensitivity: "base", numeric: true }));
     if (this._channel && !channels.has(this._channel)) this._channel = "";
     const shown = this._channel ? videos.filter((video) => video.channel === this._channel) : [...latest.values()];
     const title = this._channel ? channels.get(this._channel).title : "Par chaîne";
