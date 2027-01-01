@@ -979,3 +979,38 @@ async def test_youtube_play_app(hass, tmp_path, hass_ws_client):
     assert "-p app.smarttube.fdroid " in sent[0] and "watch?v=aaaaaaaaaa1" in sent[0]
     await client.send_json({"id": 2, **play, "app": "org.smarttube.beta"})
     assert (await client.receive_json())["error"]["code"] == "app_missing"
+
+
+async def test_smarttube_without_title(hass):
+    """SmartTube joue sans titre la vidéo envoyée par Jakeo : on la reconnaît quand même."""
+    from custom_components.jakeo import youtube
+    from custom_components.jakeo.now import parse_sessions
+
+    tv, app = "media_player.tv", "app.smarttube.fdroid"
+    hass.data["jakeo_youtube"] = {"UC": {"name": "CYRILstudio", "videos": [{"id": "aaaaaaaaaa1", "title": "La CHUTE"}]}}
+    # Relevé réel : lecture en cours, description vide ; l'appli officielle est restée derrière.
+    raw = (
+        "package=com.amazon.firetv.youtube\nactive=false\n"
+        "state=PlaybackState {state=3, position=-1, buffered position=0, speed=0.0, updated=26371065\n"
+        "metadata:size=4, description=null, null, null\n"
+        "package=app.smarttube.fdroid\nactive=true\n"
+        "state=PlaybackState {state=3, position=123804, buffered position=126460, speed=1.0, updated=26464597\n"
+        "metadata:size=8, description=null, null, null\nUPTIME\n26486.97 76779.31\n"
+    )
+    assert parse_sessions(raw, app) is None
+    youtube.set_launched(hass, tv, app, "zzzzzzzzzzz")  # vidéo inconnue du fil
+    assert youtube.launched(hass, tv) is None
+    youtube.set_launched(hass, tv, app, "aaaaaaaaaa1")
+    now = parse_sessions(raw, app, youtube.launched(hass, tv))
+    assert (now["title"], now["artist"], now["position"]) == ("La CHUTE", "CYRILstudio", 146)
+
+    # Un titre annoncé par l'appli l'emporte ; la vidéo envoyée est alors oubliée, passé le délai.
+    other = parse_sessions(raw.replace("size=8, description=null, null", "size=8, description=Autre, Chaîne • 3 vues"), app, youtube.launched(hass, tv))
+    assert other["title"] == "Autre"
+    youtube.check_launched(hass, tv, other)
+    assert youtube.launched(hass, tv)
+    youtube.launched(hass, tv)["at"] -= 61
+    youtube.check_launched(hass, tv, now)
+    assert youtube.launched(hass, tv)
+    youtube.check_launched(hass, tv, other)
+    assert youtube.launched(hass, tv) is None

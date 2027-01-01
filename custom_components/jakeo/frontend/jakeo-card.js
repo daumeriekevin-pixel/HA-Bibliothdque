@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.11.0";
+const CARD_VERSION = "0.11.1";
 
 /* Valeurs des options absentes de la configuration, pour les cartes et pour leur éditeur. */
 const CARD_DEFAULTS = {

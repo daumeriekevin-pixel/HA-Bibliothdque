@@ -24,7 +24,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_NOW, SIGNAL_UPDATED, VERSION
 from .now import watcher
-from .youtube import async_feed, async_set_seen, async_thumbnail, is_youtube
+from .youtube import async_feed, async_set_seen, async_thumbnail, is_youtube, set_launched
 from .plex import async_download_poster, async_refresh_libraries, async_view_offset, plex_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -213,6 +213,7 @@ async def ws_youtube_play(
     if isinstance(answer, str) and "unable to resolve Intent" in answer and msg["app"] in answer:
         connection.send_error(msg["id"], "app_missing", f"L'application {msg['app']} n'est pas installée sur cet appareil.")
         return
+    set_launched(hass, msg["entity_id"], msg["app"], msg["video_id"])
     connection.send_result(msg["id"], {"uri": uri})
 
 

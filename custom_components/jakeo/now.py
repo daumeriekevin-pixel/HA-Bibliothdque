@@ -19,7 +19,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import DOMAIN, SIGNAL_NOW
-from .youtube import async_played, is_youtube
+from .youtube import async_played, check_launched, is_youtube, launched
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,8 +38,13 @@ _INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 _STATE = re.compile(r"state=(\d+), position=(-?\d+).*?speed=(-?[\d.]+), updated=(\d+)")
 
 
-def parse_sessions(text: str, app_id: str | None = None) -> dict[str, Any] | None:
-    """La session en cours parmi celles de l'appareil, ou rien."""
+def parse_sessions(
+    text: str, app_id: str | None = None, sent: dict[str, Any] | None = None
+) -> dict[str, Any] | None:
+    """La session en cours parmi celles de l'appareil, ou rien.
+
+    `sent` est la dernière vidéo envoyée par Jakeo : elle nomme une session sans titre.
+    """
     body, _, tail = text.partition("UPTIME")
     try:
         uptime = float(tail.split()[0]) * 1000
@@ -75,6 +80,8 @@ def parse_sessions(text: str, app_id: str | None = None) -> dict[str, Any] | Non
                 current["title"], current["artist"] = parts[0], parts[1]
             else:
                 current["title"], current["artist"] = parts[0], None
+    if sent and (session := sessions.get(sent["app"])) and not session.get("title"):
+        session["title"], session["artist"] = sent["title"], sent["artist"]
     playing = [
         session
         for session in sessions.values()
@@ -161,6 +168,7 @@ class NowWatcher:
         finally:
             self._busy.discard(entity_id)
         self._read[entity_id] = time.monotonic()
+        check_launched(self.hass, entity_id, found)
         previous = self.data.get(entity_id)
         picture = None
         if found and self.resolver:
@@ -193,7 +201,7 @@ class NowWatcher:
         response = state.attributes.get("adb_response") if state else None
         if not isinstance(response, str):
             return None
-        return parse_sessions(response, state.attributes.get("app_id"))
+        return parse_sessions(response, state.attributes.get("app_id"), launched(self.hass, entity_id))
 
 
 @callback
