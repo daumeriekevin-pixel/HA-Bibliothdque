@@ -49,6 +49,8 @@ visual editor.
 - **Search** across all libraries, sort by date added or release date, "Unwatched" filter.
 - **Carousel** (`hero`, in the `rows` layout): started titles, or failing that the twelve
   latest films added. Tap a side poster to centre it; tap the centre one to open its sheet.
+  Below it: the time left, the progress and "Reprendre", which resumes the title on the TV.
+- **Aurore style**: the card has its own dark colours, whatever the theme.
 - **Random**: suggests an unwatched title.
 - **Refresh**: Plex scans its folders, then the library is re-read.
 
@@ -66,7 +68,8 @@ show_player: true     # playback bar at the bottom: pause, ±30 s, stop, mute
 layout: grid          # grid | row (scrolling strip) | rows (one strip per library,
                       #   with a shared search)
 hero: false           # rows: featured carousel (in progress, otherwise latest films)
-fit_height: false     # rows: size the posters to fit the screen height
+fit_height: false     # rows: size the posters to fit the screen height; if they would get too
+                      #   small, normal sizes and the page scrolls
 max: 60               # optional
 poster_width: 130     # minimum poster width, in px
 new_days: 7           # how long the "New" badge stays (0 = never)
@@ -151,7 +154,8 @@ It only reads: nothing is started or interrupted.
   slider, its percentage and mute. Pick the device your sound comes out of (speakers,
   amplifier, soundbar, TV): any media player that can set its volume works. Without the
   option, the bar keeps the mute button of the device that is playing.
-- The poster or thumbnail of what is playing is marked "En lecture" or "En pause".
+- The poster or thumbnail of what is playing has an orange frame, with "En lecture" or
+  "En pause" below it. The bar takes the dominant colour of its picture.
 - A YouTube video watched for at least three minutes on the TV, then left, becomes "seen": it
   leaves the carousel and the "Subscriptions" strip. The "Vues" button shows them again; the
   sheet lets you mark a video as seen or put it back. The device does not give the length of a

@@ -48,6 +48,8 @@ règle aussi depuis son éditeur visuel.
 - **Recherche** dans toutes les bibliothèques, tri par date d'ajout ou de sortie, filtre « Non vus ».
 - **Carrousel** (`hero`, en présentation `rows`) : les titres commencés, ou à défaut les douze
   derniers films ajoutés. Toucher une affiche voisine la centre ; toucher celle du centre ouvre sa fiche.
+  Dessous : le temps restant, la progression et « Reprendre », qui relance le titre sur la télé.
+- **Style Aurore** : la carte a ses propres couleurs, sombres, quel que soit le thème.
 - **Au hasard** : propose un titre non vu.
 - **Actualiser** : Plex analyse ses dossiers, puis la bibliothèque est relue.
 
@@ -65,7 +67,8 @@ show_player: true     # barre de lecture en bas : pause, ±30 s, stop, muet
 layout: grid          # grid | row (bande défilante) | rows (une bande par bibliothèque,
                       #   avec une recherche commune)
 hero: false           # rows : carrousel en vedette (lectures en cours, sinon derniers films)
-fit_height: false     # rows : ajuste la taille des affiches à la hauteur de l'écran
+fit_height: false     # rows : ajuste la taille des affiches à la hauteur de l'écran ; si elles
+                      #   devenaient trop petites, tailles normales et page qui défile
 max: 60               # facultatif
 poster_width: 130     # largeur minimale d'une affiche, en px
 new_days: 7           # durée du badge « Nouveau » (0 = jamais)
@@ -150,7 +153,8 @@ affichée. C'est une simple lecture : rien n'est lancé ni interrompu.
   curseur de volume, son pourcentage et le muet. Choisissez l'appareil qui sort le son chez
   vous (enceintes, ampli, barre de son, télé) : tout lecteur multimédia qui sait régler son
   volume convient. Sans cette option, la barre garde le bouton muet de l'appareil qui joue.
-- L'affiche ou la vignette de ce qui joue porte « En lecture » ou « En pause ».
+- L'affiche ou la vignette de ce qui joue est encadrée en orange, avec « En lecture » ou
+  « En pause » dessous. La barre prend la couleur dominante de son image.
 - Une vidéo YouTube regardée au moins trois minutes sur la télé, puis quittée, devient « vue » :
   elle sort du carrousel et de la bande « Abonnements ». Le bouton « Vues » les réaffiche ; la
   fiche permet de marquer une vidéo vue ou de la remettre dans le fil. L'appareil ne donne pas
