@@ -117,7 +117,7 @@ l'ordre de publication**, toutes chaînes réunies, sans recommandations ni mél
 ```yaml
 type: custom:jakeo-youtube-card
 launcher: media_player.firetv        # facultatif : appareil pour « Lire sur la télé »
-app: com.amazon.firetv.youtube       # appli YouTube de cet appareil (valeur par défaut)
+app: com.amazon.firetv.youtube       # appli qui lit la vidéo sur la télé (valeur par défaut)
 account: Prénom                      # facultatif : impose un compte, sans choix sur la carte
 max: 40                              # vidéos par bande
 days: 30                             # carrousel et « Abonnements » : derniers jours (0 = tout)
@@ -127,6 +127,11 @@ show_random: true                    # bouton « Au hasard » : une vidéo non v
 player: media_player.plex_…          # facultatif : le lecteur Plex, comme sur la carte des jaquettes
 volume: media_player.home_cinema     # facultatif : appareil du son, pour le volume de la barre
 ```
+
+L'éditeur de la carte propose l'appli YouTube officielle et [SmartTube](https://github.com/yuliskov/SmartTube) :
+`org.smarttube.stable`, `org.smarttube.beta` ou `app.smarttube.fdroid` selon la version installée.
+Dans SmartTube, laissez les notifications de lecture activées : sans elles, il n'annonce plus
+ce qu'il joue (ni titre dans la barre, ni vidéos vues).
 
 ## Lecture en cours
 

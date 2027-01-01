@@ -931,3 +931,51 @@ async def test_now_playing(hass, tmp_path, hass_ws_client, aioclient_mock):
     await client.send_json({"id": 11, "type": "jakeo/youtube"})
     assert (await client.receive_json())["result"]["seen"] == ["aaaaaaaaaa2"]
     account.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+def test_parse_smarttube():
+    """SmartTube annonce « chaîne • vues • date » à la place de la chaîne seule."""
+    from custom_components.jakeo.now import parse_sessions
+    from custom_components.jakeo.youtube import is_youtube
+
+    def read(description, app="app.smarttube.fdroid"):
+        return parse_sessions(
+            f"package={app}\nactive=true\n"
+            "state=PlaybackState {state=3, position=1000, buffered position=0, speed=1.0, updated=5000\n"
+            f"metadata:size=8, description={description}\nUPTIME\n7.00 9.00\n"
+        )
+
+    found = read("La CHUTE, des CHAISES !, \u200eCYRILstudio • 144 426 vues • 31 déc., 2026, null")
+    assert (found["title"], found["artist"]) == ("La CHUTE, des CHAISES !", "CYRILstudio")
+    assert found["position"] == 3
+    found = read("Titre, 4K • CYRILstudio • 144 426 vues • il y a 1 jour, null")
+    assert (found["title"], found["artist"]) == ("Titre", "CYRILstudio")
+    found = read("Titre, CYRILstudio, null")
+    assert (found["title"], found["artist"]) == ("Titre", "CYRILstudio")
+    # Une autre appli garde son texte tel quel.
+    assert read("A • B, Auteur, null", "com.plexapp.android")["title"] == "A • B"
+    for app in ("com.amazon.firetv.youtube", "org.smarttube.stable", "app.smarttube.fdroid", "com.liskovsoft.smarttubetv.beta"):
+        assert is_youtube(app)
+    assert not is_youtube("com.plexapp.android")
+
+
+async def test_youtube_play_app(hass, tmp_path, hass_ws_client):
+    """La vidéo part dans l'appli choisie ; une appli absente est signalée."""
+    sent = []
+
+    async def _adb(call):
+        sent.append(call.data["command"])
+        missing = "org.smarttube.beta" in call.data["command"]
+        text = "Error: Activity not started, unable to resolve Intent { pkg=org.smarttube.beta }" if missing else "Starting: Intent { }"
+        hass.states.async_set("media_player.tv", "playing", {"adb_response": text})
+
+    hass.services.async_register("androidtv", "adb_command", _adb)
+    touch(tmp_path / "Dune (2021).mkv")
+    await _create(hass, tmp_path)
+    client = await hass_ws_client(hass)
+    play = {"type": "jakeo/youtube_play", "entity_id": "media_player.tv", "video_id": "aaaaaaaaaa1"}
+    await client.send_json({"id": 1, **play, "app": "app.smarttube.fdroid"})
+    assert (await client.receive_json())["success"]
+    assert "-p app.smarttube.fdroid " in sent[0] and "watch?v=aaaaaaaaaa1" in sent[0]
+    await client.send_json({"id": 2, **play, "app": "org.smarttube.beta"})
+    assert (await client.receive_json())["error"]["code"] == "app_missing"

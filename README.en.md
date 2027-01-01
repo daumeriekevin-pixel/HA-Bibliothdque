@@ -118,7 +118,7 @@ publication order**, all channels together, with no recommendations and no shuff
 ```yaml
 type: custom:jakeo-youtube-card
 launcher: media_player.firetv        # optional: device for "Lire sur la télé"
-app: com.amazon.firetv.youtube       # YouTube app of that device (default value)
+app: com.amazon.firetv.youtube       # app that plays the video on the TV (default value)
 account: First name                  # optional: forces one account, no choice on the card
 max: 40                              # videos per strip
 days: 30                             # carousel and "Subscriptions": last days (0 = all)
@@ -128,6 +128,11 @@ show_random: true                    # "Au hasard" button: a random unseen video
 player: media_player.plex_…          # optional: the Plex player, as on the poster card
 volume: media_player.home_cinema     # optional: sound device, for the bar's volume control
 ```
+
+The card editor offers the official YouTube app and [SmartTube](https://github.com/yuliskov/SmartTube):
+`org.smarttube.stable`, `org.smarttube.beta` or `app.smarttube.fdroid` depending on the build.
+Keep playback notifications enabled in SmartTube: without them it no longer announces what it
+plays (no title in the bar, no seen videos).
 
 ## Now playing
 

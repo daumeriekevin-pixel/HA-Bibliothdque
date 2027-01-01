@@ -200,6 +200,11 @@ async def async_set_seen(hass: HomeAssistant, video_id: str, seen: bool) -> bool
     return True
 
 
+def is_youtube(app: str) -> bool:
+    """L'appli joue des vidéos YouTube : l'officielle, ou SmartTube sous l'un de ses noms."""
+    return any(part in app for part in ("youtube", "smarttube", "com.teamsmart.videomanager"))
+
+
 async def async_thumbnail(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
     """Image de la vidéo qui porte ce titre : sa vignette, sinon l'image de sa chaîne."""
     video_id = _find(hass, title, artist) or await _search(hass, title, artist)
@@ -273,7 +278,7 @@ async def async_played(hass: HomeAssistant, entity_id: str, now: dict[str, Any] 
     """Suit ce que joue un appareil : une vidéo quittée après un moment devient « vue »."""
     track = hass.data.setdefault(f"{DOMAIN}_youtube_track", {})
     video_id = None
-    if now and "youtube" in now["app"]:
+    if now and is_youtube(now["app"]):
         video_id = _find(hass, now["title"], now["artist"])
     before = track.get(entity_id)
     if before and before["id"] != video_id and before["position"] >= SEEN_AFTER:

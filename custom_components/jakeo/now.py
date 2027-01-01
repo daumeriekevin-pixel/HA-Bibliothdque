@@ -19,7 +19,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import DOMAIN, SIGNAL_NOW
-from .youtube import async_played
+from .youtube import async_played, is_youtube
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +34,7 @@ POLL = timedelta(seconds=30)
 FRESH = 8  # secondes pendant lesquelles une lecture n'est pas refaite
 STATES = {2: "paused", 3: "playing", 6: "playing"}
 AWAKE = ("playing", "paused", "idle")
+_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 _STATE = re.compile(r"state=(\d+), position=(-?\d+).*?speed=(-?[\d.]+), updated=(\d+)")
 
 
@@ -61,7 +62,14 @@ def parse_sessions(text: str, app_id: str | None = None) -> dict[str, Any] | Non
             current["updated"] = int(found[4])
         elif "description=" in line:
             # « titre, auteur, description » : le titre peut lui-même contenir des virgules.
-            parts = line.split("description=", 1)[1].rsplit(", ", 2)
+            text = line.split("description=", 1)[1]
+            if "•" in text and is_youtube(current["app"]):
+                # SmartTube : « titre, chaîne • vues • date, description », parfois précédé
+                # d'une étiquette (« 4K • chaîne • vues • date »). Seule la chaîne sert.
+                pieces = [_INVISIBLE.sub("", piece).strip() for piece in text.split("•")]
+                title, _, channel = pieces[0].rpartition(", ")
+                text = f"{title}, {pieces[1] if len(pieces) > 3 else channel}, null"
+            parts = text.rsplit(", ", 2)
             parts = [None if part == "null" else part for part in parts]
             if len(parts) == 3:
                 current["title"], current["artist"] = parts[0], parts[1]
