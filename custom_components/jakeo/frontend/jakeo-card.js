@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.13.0";
+const CARD_VERSION = "0.13.1";
 
 /* Valeurs des options absentes de la configuration, pour les cartes et pour leur éditeur. */
 const CARD_DEFAULTS = {
@@ -66,6 +66,10 @@ const STYLE = `
   .chip.on { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }
   .ico { width: 20px; height: 20px; flex: none; display: block; fill: none; stroke: currentColor;
     stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  /* Actualisation en cours : bouton inactif, icône qui tourne. */
+  .chip.busy[disabled] { opacity: 1; border-color: var(--violet); background: #1d1733; }
+  .chip.busy .ico { animation: turn 1s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
   .ico.full { fill: currentColor; stroke: none; }
   /* Panneau : fond nuit et halos violets dans deux coins. */
   .panel { position: relative; overflow: hidden; isolation: isolate; box-sizing: border-box;
@@ -238,7 +242,7 @@ const STYLE = `
     font-size: 14px; white-space: nowrap; }
   .narrow .rings div { font-size: 12px; }
   .status { font-size: 14px; color: var(--secondary-text-color); flex-basis: 100%; }
-  @media (prefers-reduced-motion: reduce) { .dot span { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .dot span { transition: none; } .chip.busy .ico { animation: none; } }
 `;
 
 const PAGE = 120;
@@ -869,23 +873,34 @@ class JakeoCard extends HTMLElement {
   }
 
   /* Bouton « Actualiser » : Plex analyse ses dossiers, puis tout est relu. */
-  async _reload() {
+  _reload() {
+    return this._busy("Actualisation impossible", async (say) => {
+      const result = await this._hass.callWS({ type: "jakeo/refresh" });
+      const wait = result.wait || 0;
+      // Les fiches et affiches de Plex arrivent un peu après ses propres analyses.
+      if (wait) say("Plex analyse…");
+      await sleep(wait * 1000 + 3000);
+      return "À jour";
+    });
+  }
+
+  /* Le bouton « Actualiser » reste inactif pendant le travail, puis dit comment il s'est fini. */
+  async _busy(failure, work) {
     if (this._reloading) return;
     this._reloading = true;
     const chip = this._refreshEl;
     chip.disabled = true;
+    chip.classList.add("busy");
+    chip.setAttribute("aria-busy", "true");
     label(chip, "Actualisation…");
-    let wait = 0;
+    let result = failure;
     try {
-      const result = await this._hass.callWS({ type: "jakeo/refresh" });
-      wait = result.wait || 0;
-      // Les fiches et affiches de Plex arrivent un peu après ses propres analyses.
-      if (wait) label(chip, "Plex analyse…");
-      await sleep(wait * 1000 + 3000);
-      label(chip, "À jour");
-    } catch (err) {
-      label(chip, "Actualisation impossible");
-    }
+      // Une réponse immédiate laisserait le doute : l'état reste visible au moins une seconde.
+      [result] = await Promise.all([work((text) => label(chip, text)), sleep(1000)]);
+    } catch (err) { /* le bouton l'annonce */ }
+    chip.classList.remove("busy");
+    chip.removeAttribute("aria-busy");
+    label(chip, result);
     await sleep(2500);
     label(chip, "Actualiser");
     chip.disabled = false;
@@ -1828,17 +1843,20 @@ class JakeoYoutubeCard extends JakeoCard {
   async _load(refresh) {
     if (this._loading || !this._hass) return;
     this._loading = true;
+    let done = false;
     try {
       const data = await this._hass.callWS({ type: "jakeo/youtube", refresh });
       this._data = data;
       this._server = data.version;
       this._error = null;
+      done = true;
     } catch (err) {
       if (!this._data) this._error = (err && err.message) || "Intégration Jakeo indisponible";
     } finally {
       this._loading = false;
       this._refresh();
     }
+    return done;
   }
 
   _build() {
@@ -1864,11 +1882,12 @@ class JakeoYoutubeCard extends JakeoCard {
     });
     this._refreshEl = iconButton("chip", "sync", "Actualiser");
     this._refreshEl.title = "Relire les dernières vidéos des chaînes";
-    this._refreshEl.addEventListener("click", async () => {
-      this._refreshEl.disabled = true;
-      await this._load(true);
-      this._refreshEl.disabled = false;
-    });
+    this._refreshEl.addEventListener("click", () => this._busy("Actualisation impossible", async () => {
+      while (this._loading) await sleep(200); // une relecture automatique peut être en cours
+      if (!(await this._load(true))) throw new Error("relecture impossible");
+      const failed = this._data.failed || 0;
+      return failed ? `${failed} chaîne${failed > 1 ? "s" : ""} sans réponse` : "À jour";
+    }));
     this._seenEl = el("button", "chip", "Vues");
     this._seenEl.title = "Afficher aussi les vidéos déjà vues";
     this._seenEl.addEventListener("click", () => {
