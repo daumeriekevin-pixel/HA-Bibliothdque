@@ -24,7 +24,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_NOW, SIGNAL_UPDATED, VERSION
 from .now import watcher
-from .youtube import async_feed, async_set_seen, async_thumbnail
+from .youtube import async_feed, async_set_seen, async_thumbnail, is_youtube
 from .plex import async_download_poster, async_refresh_libraries, async_view_offset, plex_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -207,6 +207,12 @@ async def ws_youtube_play(
     except Exception as err:  # noqa: BLE001 - le message va à la carte
         connection.send_error(msg["id"], "adb_failed", f"Commande refusée par l'appareil : {err}")
         return
+    state = hass.states.get(msg["entity_id"])
+    answer = state.attributes.get("adb_response") if state else None
+    # Android répond « Error: … unable to resolve Intent » quand l'appli n'est pas là.
+    if isinstance(answer, str) and "unable to resolve Intent" in answer and msg["app"] in answer:
+        connection.send_error(msg["id"], "app_missing", f"L'application {msg['app']} n'est pas installée sur cet appareil.")
+        return
     connection.send_result(msg["id"], {"uri": uri})
 
 
@@ -230,7 +236,7 @@ async def _now_picture(hass: HomeAssistant, now: dict[str, Any] | None) -> str |
     """Image de ce qui joue : la vignette de la vidéo, sinon l'affiche du film ou de la série."""
     if not now:
         return None
-    if "youtube" in now["app"]:
+    if is_youtube(now["app"]):
         return await async_thumbnail(hass, now["title"], now["artist"])
     wanted = {text.casefold() for text in (now["title"], now["artist"]) if text}
     for coordinator in _coordinators(hass):

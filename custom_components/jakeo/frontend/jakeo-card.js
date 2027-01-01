@@ -1,5 +1,14 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.10.2";
+const CARD_VERSION = "0.11.0";
+
+/* Applis qui savent lire une vidéo YouTube sur la télé. */
+const YT_APPS = [
+  { value: "com.amazon.firetv.youtube", label: "YouTube (Fire TV)" },
+  { value: "com.google.android.youtube.tv", label: "YouTube (Google TV / Android TV)" },
+  { value: "org.smarttube.stable", label: "SmartTube" },
+  { value: "org.smarttube.beta", label: "SmartTube (bêta)" },
+  { value: "app.smarttube.fdroid", label: "SmartTube (F-Droid)" },
+];
 
 const STYLE = `
   :host { display: block; }
@@ -1500,7 +1509,7 @@ class JakeoYoutubeCard extends JakeoCard {
         { name: "show_refresh", selector: { boolean: {} } },
         { name: "show_player", selector: { boolean: {} } },
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
-        { name: "app", selector: { text: {} } },
+        { name: "app", selector: { select: { mode: "dropdown", custom_value: true, options: YT_APPS } } },
         { name: "volume", selector: { entity: { domain: "media_player" } } },
       ],
       computeLabel: (schema) =>
@@ -1516,7 +1525,7 @@ class JakeoYoutubeCard extends JakeoCard {
           show_random: "Afficher le bouton « Au hasard »",
           show_player: "Afficher la barre de lecture",
           launcher: "Appareil Android TV / Fire TV pour « Lire sur la télé »",
-          app: "Application YouTube de cet appareil",
+          app: "Application pour « Lire sur la télé » (YouTube par défaut)",
           volume: "Appareil du son (enceintes, ampli, télé) pour le volume de la barre de lecture",
         })[schema.name],
     };
@@ -1525,8 +1534,9 @@ class JakeoYoutubeCard extends JakeoCard {
   setConfig(config) {
     this._config = {
       hero: true, max: 40, days: 30, video_width: 205, show_search: true, show_refresh: true, show_random: true,
-      show_player: true, app: "com.amazon.firetv.youtube", ...config,
+      show_player: true, ...config,
     };
+    this._config.app = this._config.app || YT_APPS[0].value;
     // Sans relecture de l'appareil, la barre n'apparaît que lorsqu'il est dans l'appli YouTube.
     this._config.launcher_source = this._config.app;
     this._channel = "";
