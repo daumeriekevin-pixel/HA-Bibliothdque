@@ -1,6 +1,30 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
 const CARD_VERSION = "0.11.0";
 
+/* Valeurs des options absentes de la configuration, pour les cartes et pour leur éditeur. */
+const CARD_DEFAULTS = {
+  sort: "recent", layout: "grid", show_titles: true, show_tabs: true,
+  show_search: true, show_unseen: true, show_sort: true,
+  show_resume: true, show_random: true, show_player: true, show_refresh: true,
+  new_days: 7, poster_width: 130, launcher_source: "com.plexapp.android",
+};
+const YT_DEFAULTS = {
+  hero: true, max: 40, days: 30, video_width: 205, show_search: true, show_refresh: true, show_random: true,
+  show_player: true, app: "com.amazon.firetv.youtube",
+};
+
+/* L'éditeur montre la valeur réelle des options qui n'ont pas été changées : directement pour
+   les interrupteurs, nombres et textes ; en aide sous les listes, qui n'affichent pas de défaut. */
+function withDefaults(form, defaults) {
+  for (const field of form.schema) if (field.name in defaults) field.default = defaults[field.name];
+  form.computeHelper = (field) => {
+    const select = field.selector && field.selector.select;
+    const option = select && select.options.find((item) => item.value === defaults[field.name]);
+    return option ? `Sans choix : ${option.label}` : undefined;
+  };
+  return form;
+}
+
 /* Applis qui savent lire une vidéo YouTube sur la télé. */
 const YT_APPS = [
   { value: "com.amazon.firetv.youtube", label: "YouTube (Fire TV)" },
@@ -247,7 +271,7 @@ class JakeoCard extends HTMLElement {
   }
 
   static getConfigForm() {
-    return {
+    return withDefaults({
       schema: [
         { name: "title", selector: { text: {} } },
         { name: "library", selector: { text: {} } },
@@ -325,15 +349,12 @@ class JakeoCard extends HTMLElement {
           scan_button: "Bouton Plex « Scanner les clients »",
           sessions: "Capteur du serveur Plex (titre en cours dans la barre de lecture)",
         })[schema.name],
-    };
+    }, CARD_DEFAULTS);
   }
 
   setConfig(config) {
     this._config = {
-      sort: "recent", layout: "grid", show_titles: true, show_tabs: true,
-      show_search: true, show_unseen: true, show_sort: true,
-      show_resume: true, show_random: true, show_player: true, show_refresh: true,
-      new_days: 7, poster_width: 130, launcher_source: "com.plexapp.android", ...config,
+      ...CARD_DEFAULTS, ...config,
     };
     // Le tri choisi sur l'écran est retenu par appareil.
     let saved = null;
@@ -1496,7 +1517,7 @@ class JakeoYoutubeCard extends JakeoCard {
   }
 
   static getConfigForm() {
-    return {
+    return withDefaults({
       schema: [
         { name: "title", selector: { text: {} } },
         { name: "account", selector: { text: {} } },
@@ -1511,6 +1532,8 @@ class JakeoYoutubeCard extends JakeoCard {
         { name: "launcher", selector: { entity: { domain: "media_player" } } },
         { name: "app", selector: { select: { mode: "dropdown", custom_value: true, options: YT_APPS } } },
         { name: "volume", selector: { entity: { domain: "media_player" } } },
+        { name: "player", selector: { entity: { domain: "media_player", integration: "plex" } } },
+        { name: "sessions", selector: { entity: { domain: "sensor", integration: "plex" } } },
       ],
       computeLabel: (schema) =>
         ({
@@ -1525,18 +1548,19 @@ class JakeoYoutubeCard extends JakeoCard {
           show_random: "Afficher le bouton « Au hasard »",
           show_player: "Afficher la barre de lecture",
           launcher: "Appareil Android TV / Fire TV pour « Lire sur la télé »",
-          app: "Application pour « Lire sur la télé » (YouTube par défaut)",
+          app: "Application pour « Lire sur la télé »",
           volume: "Appareil du son (enceintes, ampli, télé) pour le volume de la barre de lecture",
+          player: "Lecteur Plex, pour la barre de lecture pendant un film",
+          sessions: "Capteur du serveur Plex (titre en cours dans la barre de lecture)",
         })[schema.name],
-    };
+    }, YT_DEFAULTS);
   }
 
   setConfig(config) {
     this._config = {
-      hero: true, max: 40, days: 30, video_width: 205, show_search: true, show_refresh: true, show_random: true,
-      show_player: true, ...config,
+      ...YT_DEFAULTS, ...config,
     };
-    this._config.app = this._config.app || YT_APPS[0].value;
+    this._config.app = this._config.app || YT_DEFAULTS.app;
     // Sans relecture de l'appareil, la barre n'apparaît que lorsqu'il est dans l'appli YouTube.
     this._config.launcher_source = this._config.app;
     this._channel = "";
