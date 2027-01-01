@@ -15,7 +15,7 @@ from typing import Any
 from xml.etree import ElementTree
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -32,6 +32,7 @@ FEED_TIMEOUT = 15
 FEED_PARALLEL = 6
 SEEN_AFTER = 180  # secondes de lecture au-delà desquelles une vidéo quittée est « vue »
 SEEN_KEEP = 120 * 86400  # les vidéos vues sont oubliées au bout de quatre mois
+LAUNCH_GRACE = 60  # secondes laissées à l'appareil pour ouvrir la vidéo envoyée
 SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 CHANNEL_ID = re.compile(r"UC[0-9A-Za-z_-]{22}")
 VIDEO_ID = re.compile(r"[0-9A-Za-z_-]{11}")
@@ -260,6 +261,36 @@ async def _search(hass: HomeAssistant, title: str, artist: str | None) -> str | 
         found.clear()
     found[key] = video_id
     return video_id
+
+
+@callback
+def set_launched(hass: HomeAssistant, entity_id: str, app: str, video_id: str) -> None:
+    """Retient la vidéo envoyée à un appareil.
+
+    Ouverte par un lien, SmartTube la joue sans annoncer son titre : on le donne à sa place.
+    """
+    for data in hass.data.get(f"{DOMAIN}_youtube", {}).values():
+        for video in data.get("videos", []):
+            if video["id"] == video_id:
+                hass.data.setdefault(f"{DOMAIN}_youtube_launched", {})[entity_id] = {
+                    "app": app, "title": video["title"], "artist": data.get("name"), "at": time.monotonic(),
+                }
+                return
+
+
+@callback
+def launched(hass: HomeAssistant, entity_id: str) -> dict[str, Any] | None:
+    return hass.data.get(f"{DOMAIN}_youtube_launched", {}).get(entity_id)
+
+
+@callback
+def check_launched(hass: HomeAssistant, entity_id: str, now: dict[str, Any] | None) -> None:
+    """Oublie la vidéo envoyée dès que l'appareil annonce qu'il joue autre chose."""
+    video = launched(hass, entity_id)
+    if video is None or now is None or time.monotonic() - video["at"] < LAUNCH_GRACE:
+        return
+    if (now["app"], now["title"]) != (video["app"], video["title"]):
+        del hass.data[f"{DOMAIN}_youtube_launched"][entity_id]
 
 
 def _find(hass: HomeAssistant, title: str, artist: str | None) -> str | None:
