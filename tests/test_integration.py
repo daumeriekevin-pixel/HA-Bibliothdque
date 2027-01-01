@@ -980,6 +980,24 @@ async def test_youtube_play_app(hass, tmp_path, hass_ws_client):
     await client.send_json({"id": 2, **play, "app": "org.smarttube.beta"})
     assert (await client.receive_json())["error"]["code"] == "app_missing"
 
+    # Le compte accompagne la vidéo, protégé pour le shell, et seulement pour SmartTube.
+    account = MockConfigEntry(domain="youtube", title="Zoé d'Arc; reboot")
+    account.add_to_hass(hass)
+    await client.send_json({"id": 3, **play, "app": "app.smarttube.fdroid", "account": account.entry_id})
+    assert (await client.receive_json())["result"]["account"] == "Zoé d'Arc; reboot"
+    import shlex
+
+    assert shlex.split(sent[-1])[-3:] == ["--es", "account_name", "Zoé d'Arc; reboot"]
+    await client.send_json({"id": 4, **play, "account": account.entry_id})
+    assert (await client.receive_json())["result"]["account"] is None
+    assert "account_name" not in sent[-1]
+    # Une entrée d'une autre intégration, ou inconnue, n'est pas un compte.
+    jakeo = hass.config_entries.async_entries("jakeo")[0].entry_id
+    for number, wrong in enumerate((jakeo, "inconnu"), start=5):
+        await client.send_json({"id": number, **play, "app": "app.smarttube.fdroid", "account": wrong})
+        assert (await client.receive_json())["result"]["account"] is None
+        assert "account_name" not in sent[-1]
+
 
 async def test_smarttube_without_title(hass):
     """SmartTube joue sans titre la vidéo envoyée par Jakeo : on la reconnaît quand même."""

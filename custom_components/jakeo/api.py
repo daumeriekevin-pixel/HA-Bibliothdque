@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import shlex
 import logging
 import os
 import re
@@ -24,7 +25,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, PLEX_RESCAN, POSTER_URL, SIGNAL_NOW, SIGNAL_UPDATED, VERSION
 from .now import watcher
-from .youtube import async_feed, async_set_seen, async_thumbnail, is_youtube, set_launched
+from .youtube import async_feed, async_set_seen, async_thumbnail, is_smarttube, is_youtube, set_launched
 from .plex import async_download_poster, async_refresh_libraries, async_view_offset, plex_server
 
 _LOGGER = logging.getLogger(__name__)
@@ -185,6 +186,8 @@ async def ws_youtube(
         vol.Optional("app", default="com.amazon.firetv.youtube"): vol.Match(
             r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+){1,8}$"
         ),
+        # Le compte d'où vient la vidéo (entrée de l'intégration YouTube).
+        vol.Optional("account"): cv.string,
     }
 )
 @websocket_api.async_response
@@ -193,13 +196,21 @@ async def ws_youtube_play(
 ) -> None:
     """Ouvre une vidéo dans l'appli YouTube d'un appareil Android TV / Fire TV."""
     uri = f"https://www.youtube.com/watch?v={msg['video_id']}"
+    command = f"am start -a android.intent.action.VIEW -p {msg['app']} -d '{uri}'"
+    account = None
+    if is_smarttube(msg["app"]) and msg.get("account"):
+        # SmartTube passe sur le compte qui porte ce nom ; sans correspondance, il garde le sien.
+        entry = hass.config_entries.async_get_entry(msg["account"])
+        if entry is not None and entry.domain == "youtube":
+            account = entry.title
+            command += f" --es account_name {shlex.quote(account)}"
     try:
         await hass.services.async_call(
             "androidtv",
             "adb_command",
             {
                 "entity_id": msg["entity_id"],
-                "command": f"am start -a android.intent.action.VIEW -p {msg['app']} -d '{uri}'",
+                "command": command,
             },
             blocking=True,
             context=connection.context(msg),
@@ -214,7 +225,7 @@ async def ws_youtube_play(
         connection.send_error(msg["id"], "app_missing", f"L'application {msg['app']} n'est pas installée sur cet appareil.")
         return
     set_launched(hass, msg["entity_id"], msg["app"], msg["video_id"])
-    connection.send_result(msg["id"], {"uri": uri})
+    connection.send_result(msg["id"], {"uri": uri, "account": account})
 
 
 @websocket_api.websocket_command(
