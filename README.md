@@ -132,6 +132,10 @@ L'éditeur de la carte propose l'appli YouTube officielle et [SmartTube](https:/
 `org.smarttube.stable`, `org.smarttube.beta` ou `app.smarttube.fdroid` selon la version installée.
 Dans SmartTube, laissez les notifications de lecture activées : sans elles, il n'annonce plus
 ce qu'il joue (ni titre dans la barre, ni vidéos vues).
+SmartTube passe sur le compte affiché par la carte quand la vidéo est lancée, si ce compte y porte
+le même nom que dans l'intégration YouTube. Avec « Tous », c'est le compte qui suit la chaîne ; si
+plusieurs la suivent, SmartTube garde le sien. Désactivez dans ses réglages « Sélection du compte au
+démarrage », sinon il pose quand même la question.
 
 ## Lecture en cours
 

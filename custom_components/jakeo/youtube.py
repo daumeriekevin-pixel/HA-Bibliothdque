@@ -201,6 +201,10 @@ async def async_set_seen(hass: HomeAssistant, video_id: str, seen: bool) -> bool
     return True
 
 
+def is_smarttube(app: str) -> bool:
+    return "smarttube" in app
+
+
 def is_youtube(app: str) -> bool:
     """L'appli joue des vidéos YouTube : l'officielle, ou SmartTube sous l'un de ses noms."""
     return any(part in app for part in ("youtube", "smarttube", "com.teamsmart.videomanager"))

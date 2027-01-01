@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.11.1";
+const CARD_VERSION = "0.12.0";
 
 /* Valeurs des options absentes de la configuration, pour les cartes et pour leur éditeur. */
 const CARD_DEFAULTS = {
@@ -1987,6 +1987,15 @@ class JakeoYoutubeCard extends JakeoCard {
     this._card.appendChild(overlay);
   }
 
+  /* Compte d'où vient la vidéo : celui affiché ; avec « Tous », le seul qui suit cette chaîne. */
+  _accountOf(video) {
+    const accounts = this._accounts();
+    const current = this._current(accounts);
+    if (current) return current.id;
+    const followers = accounts.filter((account) => account.channels.some((channel) => channel.id === video.channel));
+    return followers.length === 1 ? followers[0].id : undefined;
+  }
+
   /* Envoie la vidéo à l'appli YouTube de l'appareil, allumé au besoin. */
   async _playVideo(video, button, status) {
     const launcher = this._config.launcher;
@@ -2005,9 +2014,12 @@ class JakeoYoutubeCard extends JakeoCard {
         if (asleep()) throw new Error("L'appareil ne répond pas.");
       }
       status.textContent = "Lancement…";
-      await this._hass.callWS({ type: "jakeo/youtube_play", entity_id: launcher, video_id: video.id, app: this._config.app });
+      const message = { type: "jakeo/youtube_play", entity_id: launcher, video_id: video.id, app: this._config.app };
+      const account = this._accountOf(video);
+      if (account) message.account = account;
+      const sent = await this._hass.callWS(message);
       this._launched = video.title;
-      status.textContent = "Vidéo envoyée à l'appareil.";
+      status.textContent = sent && sent.account ? `Vidéo envoyée, avec le compte ${sent.account}.` : "Vidéo envoyée à l'appareil.";
     } catch (err) {
       status.textContent = (err && err.message) || "Lecture impossible.";
     } finally {

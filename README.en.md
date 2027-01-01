@@ -133,6 +133,10 @@ The card editor offers the official YouTube app and [SmartTube](https://github.c
 `org.smarttube.stable`, `org.smarttube.beta` or `app.smarttube.fdroid` depending on the build.
 Keep playback notifications enabled in SmartTube: without them it no longer announces what it
 plays (no title in the bar, no seen videos).
+SmartTube switches to the account shown by the card when the video is launched, if that account has
+the same name there as in the YouTube integration. With "Tous" it is the account that follows the
+channel; when several do, SmartTube keeps its own. Turn off "Show account selection on boot" in its
+settings, otherwise it still asks.
 
 ## Now playing
 
