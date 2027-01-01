@@ -1,5 +1,5 @@
 /* Carte « Jakeo » : mur d'affiches alimenté par l'intégration. */
-const CARD_VERSION = "0.12.0";
+const CARD_VERSION = "0.13.0";
 
 /* Valeurs des options absentes de la configuration, pour les cartes et pour leur éditeur. */
 const CARD_DEFAULTS = {
@@ -35,36 +35,63 @@ const YT_APPS = [
 ];
 
 const STYLE = `
-  :host { display: block; }
-  ha-card { padding: 12px; overflow: hidden; position: relative; }
+  /* Style « Aurore » : la carte garde ses propres couleurs, quel que soit le thème. */
+  :host { display: block;
+    --primary-text-color: #f6f4ff; --secondary-text-color: #d4cee8; --divider-color: #3a3744;
+    --card-background-color: #0c0a14; --secondary-background-color: #1c1928;
+    --primary-color: #6a4bff; --text-primary-color: #fff; --violet: #b08cff; --playing: #e5a00d; }
+  ha-card { padding: 12px; overflow: hidden; position: relative; border: 0; border-radius: 28px;
+    background: #05040a; color: var(--primary-text-color); }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .header { display: flex; align-items: baseline; justify-content: space-between;
-    gap: 8px; padding: 4px 4px 10px; }
-  .title { font-size: var(--ha-card-header-font-size, 20px); font-weight: 500;
-    color: var(--ha-card-header-color, var(--primary-text-color)); }
-  .count { font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 2px 12px; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { border: 1px solid var(--divider-color, #444); background: none; cursor: pointer;
-    color: var(--primary-text-color); border-radius: 16px; padding: 6px 13px;
-    font: inherit; font-size: 13px; line-height: 1.2; }
-  .chip.on { background: var(--primary-color); border-color: var(--primary-color);
-    color: var(--text-primary-color, #fff); }
-  .search { flex: 1 1 150px; min-width: 120px; box-sizing: border-box;
-    border: 1px solid var(--divider-color, #444); border-radius: 16px; padding: 7px 13px;
-    font: inherit; font-size: 14px; color: var(--primary-text-color);
-    background: var(--secondary-background-color); outline: none; }
-  .search:focus { border-color: var(--primary-color); }
-  .grid { display: grid; gap: 10px;
+    gap: 8px; padding: 4px 8px 12px; }
+  .title { font-size: 24px; font-weight: 300; }
+  .count { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; }
+  .toolbar { padding-bottom: 14px; }
+  .search { display: block; width: 100%; height: 44px; box-sizing: border-box; margin-bottom: 10px;
+    border: 1px solid var(--divider-color); border-radius: 22px; padding: 0 16px 0 46px;
+    font: inherit; font-size: 16px; color: var(--primary-text-color);
+    background: #121018 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f6f4ff' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") 16px center / 20px no-repeat; }
+  .search::placeholder { color: var(--secondary-text-color); opacity: 1; }
+  /* Les boutons restent sur une ligne, que l'on fait défiler quand la place manque. */
+  .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px;
+    padding: 0 12px; overscroll-behavior-x: contain; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips .tabs { display: contents; }
+  .chips .chip { flex: 1 0 auto; }
+  .chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; box-sizing: border-box; padding: 0 15px; border-radius: 22px; cursor: pointer;
+    border: 1px solid var(--divider-color); background: #121018; color: var(--primary-text-color);
+    font: inherit; font-size: 15px; font-weight: 500; line-height: 1.2; white-space: nowrap; }
+  .chip.on { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }
+  .ico { width: 20px; height: 20px; flex: none; display: block; fill: none; stroke: currentColor;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .ico.full { fill: currentColor; stroke: none; }
+  /* Panneau : fond nuit et halos violets dans deux coins. */
+  .panel { position: relative; overflow: hidden; isolation: isolate; box-sizing: border-box;
+    --edge: 24px; padding: 20px var(--edge) 16px; border: 1px solid #2a2735; border-radius: 30px;
+    background: radial-gradient(260px 260px at 90px 10px, rgb(106 75 255 / .55), rgb(163 107 255 / .2) 45%, transparent 70%),
+      radial-gradient(210px 210px at calc(100% - 40px) calc(100% + 30px), rgb(163 107 255 / .28), transparent 68%), #0c0a14; }
+  .panel + .panel { margin-top: 14px; }
+  .narrow .panel { --edge: 18px; padding: 16px var(--edge) 12px; border-radius: 26px; }
+  .section-head { display: flex; align-items: baseline; justify-content: space-between;
+    gap: 12px; padding-bottom: 8px; }
+  .section-title { font-size: 24px; font-weight: 300; line-height: 1.3; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .grid { display: grid; gap: 14px;
     grid-template-columns: repeat(auto-fill, minmax(var(--poster-width, 130px), 1fr)); }
   .item { min-width: 0; cursor: pointer; }
-  /* Bande horizontale : une seule ligne, que l'on fait défiler au doigt. */
-  .grid.row { display: flex; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px;
+  /* Bande horizontale : une seule ligne, que l'on fait défiler au doigt. La marge intérieure
+     laisse la place au cadre du titre en lecture. */
+  .grid.row { display: flex; overflow-x: auto; overflow-y: hidden; padding: 9px 9px 6px;
+    margin: 0 -9px; scroll-padding: 0 9px;
     scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin; overscroll-behavior-x: contain; }
+    scrollbar-width: none; overscroll-behavior-x: contain; }
+  .grid.row::-webkit-scrollbar { display: none; }
   .grid.row .item { flex: 0 0 var(--poster-width, 130px); scroll-snap-align: start; }
   .grid.row .more-cell { flex: 0 0 auto; display: flex; align-items: center; padding: 0 6px; }
-  .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden;
-    background: var(--secondary-background-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .poster { position: relative; aspect-ratio: 2 / 3; border-radius: 16px; overflow: hidden;
+    background: var(--secondary-background-color); }
   .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .placeholder { position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 6px; padding: 10px;
@@ -73,143 +100,145 @@ const STYLE = `
     overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5;
     -webkit-box-orient: vertical; overflow: hidden; }
   .placeholder .year { font-size: 12px; opacity: .8; }
-  .badge { position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 10px;
-    font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-    background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .seen { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px;
-    border-radius: 50%; background: rgba(0,0,0,.7); color: #7ddc8a; font-size: 13px;
+  .badge, .episodes, .left { position: absolute; top: 7px; left: 7px; padding: 3px 9px; border-radius: 11px;
+    font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; background: #0a0810; color: #fff; }
+  .badge { background: var(--violet); color: #140b2e; }
+  .badge ~ .episodes { top: auto; left: auto; bottom: 7px; right: 7px; }
+  .seen { position: absolute; top: 7px; right: 7px; width: 24px; height: 24px;
+    border-radius: 50%; background: #0a0810; color: #7ee29a; font-size: 14px;
     font-weight: 700; display: flex; align-items: center; justify-content: center; }
-  .episodes { position: absolute; bottom: 6px; right: 6px; padding: 2px 7px;
-    border-radius: 10px; font-size: 11px; background: rgba(0,0,0,.65); color: #fff; }
-  .left { position: absolute; top: 6px; left: 6px; padding: 2px 7px; border-radius: 10px;
-    font-size: 11px; background: rgba(0,0,0,.72); color: #fff; }
-  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0,0,0,.6); }
-  .progress span { display: block; height: 100%; background: #e5a00d; }
-  .caption { padding: 6px 2px 0; font-size: 12.5px; line-height: 1.3;
-    color: var(--primary-text-color); white-space: nowrap; overflow: hidden;
-    text-overflow: ellipsis; }
-  .caption .year { color: var(--secondary-text-color); }
+  .progress { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 5px; border-radius: 3px;
+    overflow: hidden; background: #0a0810; }
+  .progress span { display: block; height: 100%; background: var(--playing); }
+  .caption { padding: 10px 1px 0; font-size: 14px; font-weight: 500; line-height: 1.3; }
+  .caption div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .caption .year { color: var(--secondary-text-color); font-weight: 400; }
+  /* Ce que la télé joue en ce moment : cadre orange, et « En lecture » sous l'image. */
+  .lit { box-shadow: 0 0 0 3px #0c0a14, 0 0 0 7px var(--playing), 0 0 26px 6px rgb(229 160 13 / .3); }
+  .caption .playing, .playing { color: #f5b62b; font-weight: 600; }
   .empty { padding: 24px 8px; text-align: center; color: var(--secondary-text-color); }
   .more { display: block; margin: 14px auto 2px; }
-  /* Présentation « rows » : une bande par bibliothèque. */
-  .section + .section { margin-top: 14px; }
-  .section-head { display: flex; align-items: baseline; justify-content: space-between;
-    gap: 8px; padding: 0 4px 8px; }
-  .section-title { font-size: 18px; font-weight: 500; color: var(--primary-text-color); }
   .banner { display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    margin: 0 2px 12px; padding: 8px 12px; border-radius: 10px; font-size: 13.5px;
-    background: var(--secondary-background-color); color: var(--primary-text-color); }
-  .overlay { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.72);
+    margin: 0 0 12px; padding: 10px 14px; border-radius: 18px; font-size: 14px;
+    background: var(--secondary-background-color); }
+  .overlay { position: fixed; inset: 0; z-index: 200; background: rgba(2,2,4,.8);
     display: flex; align-items: center; justify-content: center; padding: 16px; }
-  .sheet { background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
-    border-radius: 14px; max-width: 640px; width: 100%; max-height: 90vh; overflow: auto;
-    box-shadow: 0 8px 40px rgba(0,0,0,.6); padding: 18px; box-sizing: border-box; }
-  .sheet .top { display: flex; gap: 16px; }
-  .sheet .cover { flex: 0 0 34%; max-width: 180px; }
+  .sheet { color: var(--primary-text-color); border: 1px solid var(--divider-color);
+    border-radius: 26px; max-width: 640px; width: 100%; max-height: 90vh; overflow: auto;
+    box-shadow: 0 8px 40px rgba(0,0,0,.6); padding: 22px; box-sizing: border-box;
+    background: radial-gradient(240px 240px at 50px 0, rgb(106 75 255 / .5), transparent 70%) no-repeat, #0c0a14; }
+  .sheet .top { display: flex; gap: 20px; }
+  .sheet .cover { flex: 0 0 34%; max-width: 200px; }
   .sheet .info { flex: 1; min-width: 0; }
-  .sheet h2 { margin: 0 0 6px; font-size: 21px; font-weight: 600; line-height: 1.2;
+  .sheet h2 { margin: 0 0 8px; font-size: 27px; font-weight: 300; line-height: 1.2;
     overflow-wrap: anywhere; }
-  .sheet .meta { color: var(--secondary-text-color); font-size: 13.5px; line-height: 1.6; }
-  .sheet .summary { margin: 14px 0 0; font-size: 14.5px; line-height: 1.5; white-space: pre-line; }
-  .sheet .file { margin-top: 12px; font-size: 11.5px; color: var(--secondary-text-color);
+  .sheet .meta { color: var(--secondary-text-color); font-size: 14.5px; line-height: 1.6; }
+  .sheet .summary { margin: 16px 0 0; font-size: 15px; line-height: 1.5; white-space: pre-line; }
+  .sheet .file { margin-top: 12px; font-size: 12px; color: var(--secondary-text-color);
     overflow-wrap: anywhere; }
-  .sheet .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px;
+  .sheet .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px;
     align-items: center; }
-  .btn { border: 0; border-radius: 18px; padding: 9px 18px; font: inherit; font-size: 14px;
-    cursor: pointer; background: var(--secondary-background-color);
-    color: var(--primary-text-color); }
-  .btn.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .btn[disabled] { opacity: .5; cursor: default; }
-  .sheet .pick { font-size: 13px; color: var(--primary-color); margin-bottom: 12px;
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 46px; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 23px;
+    padding: 0 18px; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer;
+    background: #121018; color: var(--primary-text-color); }
+  .btn.primary { background: var(--primary-color); border-color: var(--primary-color); color: #fff; font-weight: 600; }
+  .btn[disabled], .chip[disabled] { opacity: .5; cursor: default; }
+  .sheet .pick { font-size: 14px; color: var(--violet); margin-bottom: 14px;
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .seasons { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 6px; }
-  .ep { display: flex; align-items: center; gap: 10px; padding: 9px 6px; font-size: 14px;
-    border-top: 1px solid var(--divider-color, #333); }
+  .ep { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; font-size: 14.5px;
+    border-top: 1px solid #2a2735; }
   .ep.playable { cursor: pointer; }
-  .ep.next { background: rgba(3,169,244,.13); border-radius: 8px; border-top-color: transparent; }
-  .ep .ok { width: 16px; color: #7ddc8a; }
+  .ep.next { background: rgb(106 75 255 / .28); border-radius: 12px; border-top-color: transparent; }
+  .ep .ok { width: 16px; color: #7ee29a; }
   .ep .num { width: 24px; color: var(--secondary-text-color); }
   .ep .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ep .dur { font-size: 12.5px; color: var(--secondary-text-color); white-space: nowrap; }
-  .ep .go { color: var(--primary-color); font-size: 16px; }
-  /* Barre de lecture, en bas de l'écran pendant une lecture. */
-  .now { position: fixed; bottom: 10px; z-index: 5; height: 62px; box-sizing: border-box;
-    display: flex; align-items: center; gap: 12px; padding: 0 10px 0 20px; border-radius: 31px;
-    background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
-    border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
-  .now.pic { padding-left: 9px; }
-  .now.narrow .mini { max-width: 52px; }
-  .now.narrow { gap: 9px; }
+  .ep .dur { font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; }
+  .ep .go { color: var(--violet); font-size: 16px; }
+  /* Barre de lecture, en bas de l'écran : teintée par l'image de ce qui joue. */
+  .now { position: fixed; bottom: 12px; z-index: 5; height: 74px; box-sizing: border-box; overflow: hidden;
+    display: flex; align-items: center; gap: 12px; padding: 0 12px 0 18px; border-radius: 24px; color: #fff;
+    background: linear-gradient(90deg, rgb(var(--tint-a, 48 46 58)), rgb(var(--tint-b, 24 23 30)));
+    border: 1px solid rgb(var(--tint-c, 88 84 104)); box-shadow: 0 12px 30px rgba(0,0,0,.65); }
+  .now.pic { padding-left: 12px; }
+  .now .mini { height: 54px; width: auto; max-width: 92px; flex: none; object-fit: cover;
+    border-radius: 7px; background: #000; }
+  .now.narrow { gap: 8px; }
+  .now.narrow .mini { max-width: 58px; }
+  .now .what { flex: 1; min-width: 0; }
+  .now .t1 { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now .t2 { font-size: 14px; margin-top: 1px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now .line { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgb(255 255 255 / .22); }
+  .now .line span { display: block; height: 100%; width: 0; background: var(--playing); }
+  .now .keys { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .key { width: 44px; height: 44px; border-radius: 50%; padding: 0; cursor: pointer; flex: none;
+    border: 1px solid rgb(255 255 255 / .5); background: none; color: #fff;
+    font: inherit; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .key.main { font-size: 16px; border-color: #fff; background: #fff; color: #111; }
+  .key svg { width: 20px; height: 20px; fill: currentColor; display: block; }
+  .key.on { background: rgb(255 255 255 / .2); border-color: #fff; }
+  .now.narrow .keys { gap: 6px; }
+  .now.narrow .keys.many { gap: 4px; }
+  .now.narrow .many .key { width: 40px; height: 44px; }
   /* Volume : petite fenêtre accrochée à la barre, au-dessus de son bouton. */
-  .vol { position: fixed; bottom: 82px; z-index: 6; box-sizing: border-box; width: 320px; max-width: calc(100vw - 20px);
-    padding: 12px 16px 14px; border-radius: 18px;
-    background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color);
-    border: 1px solid var(--divider-color, #444); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+  .vol { position: fixed; bottom: 96px; z-index: 6; box-sizing: border-box; width: 320px; max-width: calc(100vw - 20px);
+    padding: 12px 16px 14px; border-radius: 22px; background: #171421; color: var(--primary-text-color);
+    border: 1px solid var(--divider-color); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
   .vol::after { content: ""; position: absolute; bottom: -7px; left: var(--tip, 50%); width: 12px; height: 12px;
     margin-left: -6px; transform: rotate(45deg); background: inherit;
-    border-right: 1px solid var(--divider-color, #444); border-bottom: 1px solid var(--divider-color, #444); }
+    border-right: 1px solid var(--divider-color); border-bottom: 1px solid var(--divider-color); }
   .vol .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-  .vol .name { flex: 1; min-width: 0; font-size: 13px; color: var(--secondary-text-color);
+  .vol .name { flex: 1; min-width: 0; font-size: 14px; color: var(--secondary-text-color);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .vol .pct { font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .vol .pct { font-size: 20px; font-weight: 300; font-variant-numeric: tabular-nums; }
   .vol .row { display: flex; align-items: center; gap: 12px; }
-  .vol input { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--primary-color); }
-  .key svg { width: 20px; height: 20px; fill: currentColor; display: block; }
-  .key.on { border-color: var(--primary-color); color: var(--primary-color); }
-  .now .mini { height: 44px; width: auto; max-width: 80px; flex: none; object-fit: cover;
-    border-radius: 20px 8px 8px 20px; background: #000; }
+  .vol input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--violet); }
   /* Carrousel en vedette : l'affiche du centre de face, ses voisines inclinées. */
-  .hero { position: relative; height: var(--hero-h, 400px); margin-bottom: 12px; border-radius: 22px;
-    overflow: hidden; color: #fff; isolation: isolate; /* ses cartes restent sous la fiche */
-    background: radial-gradient(60% 75% at 50% 45%, rgb(var(--glow, 150 90 30) / .55),
-      rgb(var(--glow, 150 90 30) / .22) 45%, transparent 75%), linear-gradient(180deg, #17121a, #0e0c12); }
-  .hero-title { position: absolute; left: 18px; top: 11px; font-size: 17px; font-weight: 500; }
-  .hero-count { position: absolute; right: 18px; top: 14px; font-size: 12.5px; opacity: .75; }
-  .track { position: absolute; inset: 36px 0 20px 0; display: flex; align-items: flex-start;
+  .track { position: relative; display: flex; align-items: center; height: var(--track-h, 372px);
+    margin: 0 calc(var(--edge) * -1); padding: 0 calc(50% + var(--edge) - var(--hero-w, 232px) / 2); box-sizing: border-box;
     overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none;
-    padding: 8px calc(50% - var(--hero-w, 190px) / 2) 0; box-sizing: border-box;
     overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
   .track::-webkit-scrollbar { display: none; }
-  .hcard { flex: 0 0 var(--hero-w, 190px); box-sizing: border-box; position: relative;
-    min-width: 0; max-width: var(--hero-w, 190px); /* un titre long ne doit pas élargir la carte */
-    margin: 0 calc(var(--hero-w, 190px) * -0.19); padding: 10px 10px 12px; border-radius: 20px;
-    scroll-snap-align: center; cursor: pointer; text-align: center; will-change: transform;
-    background: linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.05));
-    border: 1px solid rgba(255,255,255,.22);
-    box-shadow: 0 18px 40px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.25); }
+  /* L'emplacement ne bouge pas (l'aimantation s'y fie) ; seule la carte qu'il porte s'incline. */
+  .hcard { flex: 0 0 var(--hero-w, 232px); position: relative; pointer-events: none;
+    margin: 0 calc(var(--hero-w, 232px) * -0.19); scroll-snap-align: center; }
   .hcard:first-child { margin-left: 0; }
   .hcard:last-child { margin-right: 0; }
-  .hcard .art { position: relative; aspect-ratio: 2 / 3; border-radius: 13px; overflow: hidden; background: #222; }
-  .hcard .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .hcard .t { margin-top: 9px; font-size: 15px; font-weight: 500; line-height: 18px;
+  .face { position: relative; box-sizing: border-box; padding: 10px; border-radius: 24px; cursor: pointer;
+    pointer-events: auto; will-change: transform; border: 1px solid #4b4660;
+    background: linear-gradient(180deg, #3a3550, #191626); box-shadow: 0 14px 26px rgba(0,0,0,.55); }
+  .face::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; background: #05040a;
+    opacity: var(--dim, 0); pointer-events: none; }
+  .face.lit { border-color: var(--playing); box-shadow: inset 0 0 0 3px var(--playing), 0 0 30px 4px rgb(229 160 13 / .35); }
+  .art { position: relative; aspect-ratio: 2 / 3; border-radius: 15px; overflow: hidden; background: #222; }
+  .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dots { display: flex; justify-content: center; height: 40px; }
+  .dot { flex: 0 1 44px; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; }
+  .dot span { width: 10px; height: 10px; border-radius: 5px; background: var(--c); opacity: .5; transition: width .2s; }
+  .dot.on span { width: 28px; opacity: 1; }
+  .hinfo { display: flex; align-items: center; gap: 20px; min-height: 76px; padding-top: 10px;
+    border-top: 1px solid #2a2735; }
+  .narrow .hinfo { gap: 12px; min-height: 64px; }
+  .htext { flex: 1; min-width: 0; }
+  .hnum { font-size: 42px; font-weight: 200; letter-spacing: -.02em; line-height: 1.08; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .hsub { margin-top: 1px; font-size: 15px; line-height: 1.3; color: var(--secondary-text-color);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hcard .m { margin-top: 3px; font-size: 11.5px; line-height: 14px; opacity: .8;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hcard .pill { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
-    padding: 5px 12px; border-radius: 16px; font-size: 12px; white-space: nowrap;
-    max-width: calc(100% - 12px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis;
-    background: rgba(0,0,0,.62); border: 1px solid rgba(255,255,255,.3); }
-  .hcard:not([data-center="1"]) .pill { display: none; }
-  .dots { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; gap: 6px; }
-  .dots span { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.28); transition: width .2s; }
-  .dots span.on { width: 16px; background: #fff; }
-  .now .what { flex: 1; min-width: 0; }
-  .now .t1 { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .now .t2 { font-size: 12.5px; color: var(--secondary-text-color); margin: 2px 0 0;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .now .line { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--divider-color, #444); }
-  .now .line span { display: block; height: 100%; width: 0; border-radius: 2px; background: #e5a00d; }
-  .now .keys { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-  .key { width: 40px; height: 40px; border-radius: 50%; padding: 0; cursor: pointer;
-    border: 1px solid var(--divider-color, #555); background: none; color: var(--primary-text-color);
-    font: inherit; font-size: 12px; display: flex; align-items: center; justify-content: center; }
-  .key.main { width: 46px; height: 46px; font-size: 17px; border-color: var(--primary-color);
-    background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .status { font-size: 13px; color: var(--secondary-text-color); flex-basis: 100%; }
-  /* Ce que la télé joue en ce moment. */
-  .playing { position: absolute; left: 6px; bottom: 9px; padding: 2px 8px; border-radius: 10px;
-    font-size: 11px; font-weight: 600; background: #e5a00d; color: #111; z-index: 1; }
-  .hcard .playing { left: 8px; bottom: 8px; }
+  .narrow .hnum { font-size: 32px; }
+  .narrow .hsub { font-size: 14px; }
+  .hinfo .btn { flex: none; }
+  .narrow .hinfo .btn { width: 46px; padding: 0; }
+  .narrow .hinfo .btn span { display: none; }
+  .rings { position: relative; flex: none; width: 76px; height: 76px; }
+  .narrow .rings { width: 64px; height: 64px; }
+  .rings svg { width: 100%; height: 100%; display: block; fill: none; stroke-width: 8; }
+  .rings div { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 14px; white-space: nowrap; }
+  .narrow .rings div { font-size: 12px; }
+  .status { font-size: 14px; color: var(--secondary-text-color); flex-basis: 100%; }
+  @media (prefers-reduced-motion: reduce) { .dot span { transition: none; } }
 `;
 
 const PAGE = 120;
@@ -231,6 +260,67 @@ function icon(button, path) {
   button.replaceChildren(svg);
 }
 
+/* Icônes au trait des boutons, et le triangle de lecture. */
+const ICONS = {
+  dice: "M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4ZM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01",
+  sync: "M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5",
+  info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v5M12 8h.01",
+  play: "M7 4v16l13-8z",
+};
+
+function svg(tag, attributes) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+}
+
+/* Bouton à icône ; son texte se change ensuite par `label`. */
+function iconButton(className, name, text) {
+  const button = el("button", className);
+  const picture = svg("svg", { viewBox: "0 0 24 24", class: name === "play" ? "ico full" : "ico", "aria-hidden": "true" });
+  picture.appendChild(svg("path", { d: ICONS[name] }));
+  button.append(picture, el("span", null, text));
+  return button;
+}
+
+function label(button, text) {
+  button.lastChild.textContent = text;
+}
+
+/* Couleurs des titres du carrousel : points, anneaux et tour de la bulle de chaîne. */
+const COLORS = ["#b08cff", "#ff7fc4", "#4fa3ff", "#38e0d4"];
+
+/* En dessous de cette largeur, la carte prend sa forme « téléphone ». */
+const NARROW = 520;
+
+/* Couleur la plus présente d'une image (et non sa moyenne, qui tire vers le gris), assombrie
+   pour garder un texte blanc lisible : départ et fin du dégradé, puis bordure. */
+function tintOf(img) {
+  const size = 16;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, size, size);
+  const data = ctx.getImageData(0, 0, size, size).data;
+  const bins = Array.from({ length: 12 }, () => [0, 0, 0, 0]);
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    const top = Math.max(r, g, b);
+    const chroma = top - Math.min(r, g, b);
+    if (chroma < 12) continue;
+    const h = top === r ? ((g - b) / chroma + 6) % 6 : top === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
+    const bin = bins[Math.floor(h * 2) % 12];
+    bin[0] += r * chroma;
+    bin[1] += g * chroma;
+    bin[2] += b * chroma;
+    bin[3] += chroma;
+  }
+  const [r, g, b, weight] = bins.sort((x, y) => y[3] - x[3])[0];
+  if (weight < size * size * 4) return null; // image presque grise : la barre le reste aussi
+  const top = Math.max(r, g, b);
+  return [108, 46, 165].map((value) => [r, g, b].map((c) => Math.round((c / top) * value)).join(" "));
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -242,8 +332,12 @@ function fold(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+function duration(minutes) {
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}` : `${minutes} min`;
+}
+
 function remaining(minutes) {
-  return minutes >= 60 ? `reste ${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}` : `reste ${minutes} min`;
+  return `reste ${duration(minutes)}`;
 }
 
 function clock(seconds) {
@@ -413,8 +507,15 @@ class JakeoCard extends HTMLElement {
     return fold(now.title) === wanted || (!!now.artist && fold(now.artist) === wanted);
   }
 
-  _playingBadge() {
-    return el("div", "playing", this._nowInfo && this._nowInfo.state === "paused" ? "❚❚ En pause" : "▶ En lecture");
+  _playingText() {
+    return this._nowInfo && this._nowInfo.state === "paused" ? "❚❚ En pause" : "▶ En lecture";
+  }
+
+  /* Forme « téléphone » ou « tablette », selon la largeur de la carte. */
+  _narrow() {
+    const narrow = (this._card && this._card.clientWidth ? this._card.clientWidth : window.innerWidth) < NARROW;
+    if (this._card) this._card.classList.toggle("narrow", narrow);
+    return narrow;
   }
 
   connectedCallback() {
@@ -422,7 +523,7 @@ class JakeoCard extends HTMLElement {
     this._subscribeNow();
     if (!this._onResize) {
       this._onResize = () => {
-        if (this._config.fit_height && this._config.layout === "rows") this._renderGrid();
+        if (this._config.layout === "rows") this._renderGrid();
       };
     }
     window.addEventListener("resize", this._onResize);
@@ -514,6 +615,7 @@ class JakeoCard extends HTMLElement {
     this._tabsEl = el("div", "tabs");
     this._searchEl = el("input", "search");
     this._searchEl.type = "search";
+    this._searchEl.setAttribute("aria-label", "Rechercher");
     this._searchEl.placeholder = "Rechercher un titre…";
     this._searchEl.value = this._query;
     this._searchEl.addEventListener("input", () => {
@@ -542,12 +644,14 @@ class JakeoCard extends HTMLElement {
       });
       this._sortEl.appendChild(chip);
     }
-    this._randomEl = el("button", "chip", "🎲 Au hasard");
+    this._randomEl = iconButton("chip", "dice", "Au hasard");
     this._randomEl.addEventListener("click", () => this._random());
-    this._refreshEl = el("button", "chip", "⟳ Actualiser");
+    this._refreshEl = iconButton("chip", "sync", "Actualiser");
     this._refreshEl.title = "Plex analyse ses dossiers, puis la bibliothèque est relue";
     this._refreshEl.addEventListener("click", () => this._reload());
-    this._toolbar.append(this._tabsEl, this._searchEl, this._sortEl, this._unseenEl, this._randomEl, this._refreshEl);
+    const chips = el("div", "chips");
+    chips.append(this._tabsEl, this._sortEl, this._unseenEl, this._randomEl, this._refreshEl);
+    this._toolbar.append(this._searchEl, chips);
 
     this._body = el("div");
     this._banner = el("div", "banner");
@@ -601,7 +705,7 @@ class JakeoCard extends HTMLElement {
     for (const chip of this._sortEl.children) chip.className = "chip" + (chip.dataset.sort === this._sort ? " on" : "");
     this._randomEl.style.display = this._config.show_random ? "" : "none";
     this._refreshEl.style.display = this._config.show_refresh ? "" : "none";
-    const shown = [tabs, this._config.show_search, this._config.show_sort, known && this._config.show_unseen, this._config.show_random];
+    const shown = [tabs, this._config.show_search, this._config.show_sort, known && this._config.show_unseen, this._config.show_random, this._config.show_refresh];
     if (ready && !shown.some(Boolean)) this._toolbar.style.display = "none";
     this._unseenEl.className = "chip" + (this._unseen ? " on" : "");
     this._header.style.display = rows && !this._config.title ? "none" : "";
@@ -633,14 +737,17 @@ class JakeoCard extends HTMLElement {
       seen.title = "Vu";
       poster.appendChild(seen);
     }
-    if (this._isPlaying(item.title)) poster.appendChild(this._playingBadge());
+    const playing = this._isPlaying(item.name || item.title);
+    if (playing) poster.classList.add("lit");
     if (item.resuming) { /* la bande « Reprendre » montre le temps restant */ }
     else if (item.unseen) poster.appendChild(el("div", "episodes", `${item.unseen} ép. non vu${item.unseen > 1 ? "s" : ""}`));
     else if (item.episodes > 1) poster.appendChild(el("div", "episodes", `${item.episodes} ép.`));
     cell.appendChild(poster);
-    if (this._config.show_titles && item.poster) {
-      const caption = el("div", "caption", item.title);
-      if (item.year) caption.appendChild(el("span", "year", ` (${item.year})`));
+    const titled = this._config.show_titles && item.poster;
+    if (titled || playing) {
+      const caption = el("div", "caption");
+      if (titled) caption.appendChild(el("div", null, item.title));
+      caption.appendChild(playing ? el("div", "playing", this._playingText()) : el("div", "year", item.year ? String(item.year) : "\u00a0"));
       cell.appendChild(caption);
     }
     return cell;
@@ -715,7 +822,7 @@ class JakeoCard extends HTMLElement {
     const sections = [];
     if (hero) sections.push(this._heroSection(hero));
     if (resume.length) {
-      const section = el("div", "section");
+      const section = el("div", "section panel");
       section.dataset.key = "resume";
       const head = el("div", "section-head");
       head.appendChild(el("div", "section-title", "Reprendre"));
@@ -731,7 +838,7 @@ class JakeoCard extends HTMLElement {
       const items = this._items();
       this._config.max = max;
       if (!items.length && (searching || lib.ready !== false)) continue;
-      const section = el("div", "section");
+      const section = el("div", "section panel");
       section.dataset.key = `${lib.entry_id}|${this._query}|${this._unseen}|${this._sort}`;
       const head = el("div", "section-head");
       head.appendChild(el("div", "section-title", lib.name));
@@ -767,20 +874,20 @@ class JakeoCard extends HTMLElement {
     this._reloading = true;
     const chip = this._refreshEl;
     chip.disabled = true;
-    chip.textContent = "⟳ Actualisation…";
+    label(chip, "Actualisation…");
     let wait = 0;
     try {
       const result = await this._hass.callWS({ type: "jakeo/refresh" });
       wait = result.wait || 0;
       // Les fiches et affiches de Plex arrivent un peu après ses propres analyses.
-      if (wait) chip.textContent = "⟳ Plex analyse…";
+      if (wait) label(chip, "Plex analyse…");
       await sleep(wait * 1000 + 3000);
-      chip.textContent = "✓ À jour";
+      label(chip, "À jour");
     } catch (err) {
-      chip.textContent = "Actualisation impossible";
+      label(chip, "Actualisation impossible");
     }
     await sleep(2500);
-    chip.textContent = "⟳ Actualiser";
+    label(chip, "Actualiser");
     chip.disabled = false;
     this._reloading = false;
   }
@@ -807,48 +914,150 @@ class JakeoCard extends HTMLElement {
   }
 
   _heroSection(hero) {
-    const box = el("div", "hero");
-    const height = this._heroHeight || 400;
-    const width = Math.round((height - 130) / 1.5 + 20);
-    box.style.setProperty("--hero-h", `${height}px`);
+    const box = el("div", "hero panel");
+    const width = Math.round((this._trackHeight - 54) / 1.5 + 20);
+    box.style.setProperty("--track-h", `${this._trackHeight}px`);
     box.style.setProperty("--hero-w", `${width}px`);
-    const key = `${hero.key}|${hero.items.map((item) => item.id).join(",")}`;
-    box.append(el("div", "hero-title", hero.title), el("div", "hero-count", hero.count));
-    const track = el("div", "track");
-    const dots = el("div", "dots");
-    const cards = hero.items.map((item) => {
-      const card = el("div", "hcard");
+    const head = el("div", "section-head");
+    head.append(el("div", "section-title", hero.title), el("div", "count", hero.count));
+    box.appendChild(head);
+    const entries = hero.items.map((item) => {
       const art = el("div", "art");
       art.appendChild(this._picture(item));
       if (item.resuming) {
-        art.appendChild(el("div", "pill", `▶ Reprendre · ${remaining(item.resuming.left)}`));
         const bar = el("div", "progress");
         bar.appendChild(el("span")).style.width = `${Math.round(item.resuming.progress * 100)}%`;
         art.appendChild(bar);
       }
-      const facts = [];
-      if (item.resume) facts.push("Série");
-      else if (item.year) facts.push(String(item.year));
-      if (item.resuming) facts.push(remaining(item.resuming.left));
-      else if (item.unseen) facts.push(`${item.unseen} ép. non vu${item.unseen > 1 ? "s" : ""}`);
-      if (this._isPlaying(item.title)) art.appendChild(this._playingBadge());
-      card.append(art, el("div", "t", item.title), el("div", "m", facts.join(" · ") || "\u00a0"));
-      card.addEventListener("click", () => {
-        if (card.dataset.center === "1") this._open(item);
-        else track.scrollTo({ left: card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2, behavior: "smooth" });
-      });
-      track.appendChild(card);
-      if (hero.items.length > 1 && hero.items.length <= 12) dots.appendChild(el("span"));
-      return card;
+      return { art, title: item.title, lit: this._isPlaying(item.name || item.title), open: () => this._open(item) };
     });
-    return this._carousel(box, track, dots, cards, key, width);
+    const key = `${hero.key}|${hero.items.map((item) => item.id).join(",")}`;
+    return this._carousel(box, entries, key, width, (at) => this._heroInfo(hero.items, at));
   }
 
-  /* Fait vivre un carrousel : la carte du centre de face, ses voisines inclinées. */
-  _carousel(box, track, dots, cards, key, width) {
-    box.append(track, dots);
+  /* Sous le carrousel : temps restant, bouton et anneaux du titre au centre. */
+  _heroInfo(items, at) {
+    const item = items[at];
+    const playing = this._isPlaying(item.name || item.title);
+    if (!item.resuming) {
+      const open = iconButton("btn primary", "info", "Voir la fiche");
+      open.addEventListener("click", () => this._open(item));
+      const unseen = item.unseen ? ` · ${item.unseen} ép. non vu${item.unseen > 1 ? "s" : ""}` : "";
+      return this._infoRow(item.year ? String(item.year) : item.title, (item.year ? item.title : "Derniers ajouts") + unseen, playing, open);
+    }
+    const resume = iconButton("btn primary", "play", "Reprendre");
+    resume.addEventListener("click", () => this._resumeNow(item, resume));
+    return this._infoRow(duration(item.resuming.left), playing ? item.title : `restant · ${item.title}`, playing, resume, this._rings(items, at));
+  }
 
+  _infoRow(number, text, playing, button, aside) {
+    const row = el("div", "hinfo");
+    const box = el("div", "htext");
+    const sub = el("div", "hsub");
+    if (this._launchText) sub.textContent = this._launchText;
+    else if (playing) sub.append(el("span", "playing", this._playingText()), ` · ${text}`);
+    else sub.textContent = text;
+    sub.setAttribute("role", "status");
+    box.append(el("div", "hnum", number), sub);
+    row.appendChild(box);
+    if (!playing && button) {
+      button.title = button.textContent;
+      button.setAttribute("aria-label", button.textContent);
+      button.disabled = !!this._playing;
+      row.appendChild(button);
+    }
+    if (aside) row.appendChild(aside);
+    return row;
+  }
+
+  /* Un anneau par titre commencé, quatre à la fois ; celui du centre ressort. */
+  _rings(items, at) {
+    const first = Math.floor(at / 4) * 4;
+    const box = el("div", "rings");
+    const drawing = svg("svg", { viewBox: "0 0 250 250", "aria-hidden": "true" });
+    items.slice(first, first + 4).forEach((item, k) => {
+      const radius = 118 - k * 14;
+      const around = 2 * Math.PI * radius;
+      const group = svg("g", { transform: "rotate(-90 125 125)", opacity: first + k === at ? 1 : 0.5 });
+      group.append(
+        svg("circle", { cx: 125, cy: 125, r: radius, stroke: "#2b2740" }),
+        svg("circle", { cx: 125, cy: 125, r: radius, stroke: COLORS[k], "stroke-linecap": "round",
+          "stroke-dasharray": `${around * Math.min(1, item.resuming.progress)} ${around}` }),
+      );
+      drawing.appendChild(group);
+    });
+    const percent = `${Math.round(items[at].resuming.progress * 100)} %`;
+    box.title = `${percent} vu`;
+    box.append(drawing, el("div", null, percent));
+    return box;
+  }
+
+  /* Messages de lancement : ils prennent la place du texte sous le chiffre, même si la carte
+     est redessinée entre-temps. */
+  _launchStatus() {
+    const card = this;
+    return {
+      set textContent(text) {
+        clearTimeout(card._launchTimer);
+        card._launchText = text;
+        const sub = card._body.querySelector(".hsub");
+        if (sub) sub.textContent = text;
+        card._launchTimer = setTimeout(() => {
+          card._launchText = "";
+          if (card._drawHero) card._drawHero();
+        }, 20000);
+      },
+    };
+  }
+
+  /* Bouton « Reprendre » du carrousel : relance le titre là où il s'était arrêté. */
+  async _resumeNow(item, button) {
+    if (this._playing) return;
+    button.disabled = true;
+    let target = null;
+    try {
+      const detail = await this._hass.callWS({ type: "jakeo/details", entry_id: item.entry_id, item_id: item.id });
+      const at = detail.resume || (detail.progress ? { key: detail.plex_key, offset: detail.offset } : null);
+      if (detail.plex_key && this._config.player && at) {
+        target = { key: at.key, type: detail.resume ? "episode" : "movie", resume: true, offset: at.offset };
+      }
+    } catch (err) { /* la fiche dira ce qui manque */ }
+    button.disabled = false;
+    if (!target) return this._open(item);
+    await this._play(target, button, this._launchStatus());
+    if (this._drawHero) this._drawHero();
+  }
+
+  /* Carrousel : la carte du centre de face, ses voisines inclinées ; dessous, un point par
+     carte et ce que `info` dit de celle du centre. */
+  _carousel(box, entries, key, width, info) {
+    const track = el("div", "track");
+    const dots = el("div", "dots");
+    const many = entries.length > 12; // trop de points pour les toucher : on fait glisser
+    const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let current = -1;
+    const go = (i) => track.scrollTo({
+      left: cards[i].offsetLeft + cards[i].offsetWidth / 2 - track.clientWidth / 2, behavior: calm ? "auto" : "smooth",
+    });
+    const cards = entries.map((entry, i) => {
+      const card = el("div", "hcard");
+      const face = card.appendChild(el("div", entry.lit ? "face lit" : "face"));
+      face.title = entry.title;
+      face.appendChild(entry.art);
+      face.addEventListener("click", () => (i === current ? entry.open() : go(i)));
+      track.appendChild(card);
+      if (entries.length > 1 && !many) {
+        const dot = el("button", "dot");
+        dot.setAttribute("aria-label", `Afficher ${entry.title}`);
+        dot.appendChild(el("span")).style.setProperty("--c", COLORS[i % COLORS.length]);
+        dot.addEventListener("click", () => go(i));
+        dots.appendChild(dot);
+      }
+      return card;
+    });
+    box.append(track, dots, el("div", "hinfo"));
+
+    const draw = () => box.lastChild.replaceWith(info(Math.max(0, current)));
     const update = () => {
       const middle = track.scrollLeft + track.clientWidth / 2;
       const slot = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : width;
@@ -856,10 +1065,14 @@ class JakeoCard extends HTMLElement {
       let best = Infinity;
       cards.forEach((card, i) => {
         const d = (card.offsetLeft + card.offsetWidth / 2 - middle) / slot;
-        const t = Math.max(-2.6, Math.min(2.6, d));
+        const t = Math.max(-3, Math.min(3, d));
         const far = Math.abs(t);
-        card.style.transform = `perspective(1100px) translateZ(${-far * 150}px) rotateY(${-t * 30}deg)`;
-        card.style.opacity = String(Math.max(0, 1 - Math.max(0, far - 1) * 0.5));
+        // La première voisine se dégage du centre, les suivantes se tassent derrière elle.
+        const shift = Math.sign(t) * (far < 1 ? far * 0.86 : 0.52 + far * 0.34) * width - d * slot;
+        const face = card.firstChild;
+        face.style.transform = `translateX(${shift}px) perspective(900px) rotateY(${-Math.sign(t) * Math.min(far * 26, 46)}deg) scale(${1 - far * 0.13})`;
+        face.style.setProperty("--dim", String(Math.min(0.6, far * 0.24)));
+        face.style.visibility = far >= 2.9 ? "hidden" : "";
         card.style.zIndex = String(100 - Math.round(Math.abs(d) * 10));
         if (Math.abs(d) < best) {
           best = Math.abs(d);
@@ -869,9 +1082,8 @@ class JakeoCard extends HTMLElement {
       this._heroScroll = { key, left: track.scrollLeft };
       if (nearest === current) return;
       current = nearest;
-      cards.forEach((card, i) => (card.dataset.center = i === nearest ? "1" : "0"));
-      [...dots.children].forEach((dot, i) => (dot.className = i === nearest ? "on" : ""));
-      this._glow(box, cards[nearest]);
+      [...dots.children].forEach((dot, i) => dot.classList.toggle("on", i === nearest));
+      draw();
     };
     let frame = 0;
     track.addEventListener("scroll", () => {
@@ -881,30 +1093,10 @@ class JakeoCard extends HTMLElement {
     box._start = () => {
       const saved = this._heroScroll;
       if (saved && saved.key === key) track.scrollLeft = saved.left;
+      this._drawHero = draw;
       update();
     };
     return box;
-  }
-
-  /* Halo de la couleur dominante de l'affiche centrale. */
-  _glow(box, card) {
-    const img = card.querySelector("img");
-    const paint = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 4;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0, 4, 4);
-        const data = ctx.getImageData(0, 0, 4, 4).data;
-        let r = 0, g = 0, b = 0;
-        for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
-        const n = data.length / 4;
-        if (card.dataset.center === "1") box.style.setProperty("--glow", `${Math.round(r / n)} ${Math.round(g / n)} ${Math.round(b / n)}`);
-      } catch (err) { /* image illisible : on garde le halo par défaut */ }
-    };
-    if (!img) return box.style.removeProperty("--glow");
-    if (img.complete && img.naturalWidth) paint();
-    else img.addEventListener("load", paint, { once: true });
   }
 
   /* Films et épisodes commencés, le dernier regardé d'abord. */
@@ -917,6 +1109,7 @@ class JakeoCard extends HTMLElement {
         items.push({
           ...item,
           entry_id: lib.entry_id,
+          name: item.title, // la télé annonce la série, sans le numéro de l'épisode
           title: item.resume ? `${item.title} ${item.resume.label}` : item.title,
           resuming: { left: at.left, progress: at.progress, viewed: at.viewed || 0 },
         });
@@ -939,7 +1132,7 @@ class JakeoCard extends HTMLElement {
     const some = unseen.length > 0;
     if (some) pool = unseen;
     const item = pool[Math.floor(Math.random() * pool.length)];
-    this._open(item, { libs, text: `🎲 Au hasard · parmi ${pool.length} titre${pool.length > 1 ? "s" : ""}${some ? " non vu" + (pool.length > 1 ? "s" : "") : ""}` });
+    this._open(item, { libs, text: `Au hasard · parmi ${pool.length} titre${pool.length > 1 ? "s" : ""}${some ? " non vu" + (pool.length > 1 ? "s" : "") : ""}` });
   }
 
   /* Lecture en cours, la même pour toutes les cartes : le lecteur Plex s'il joue,
@@ -1009,7 +1202,7 @@ class JakeoCard extends HTMLElement {
       if (!this._tick && this.isConnected) this._tick = setInterval(() => this._tickNow(), 1000);
     }
     this._updateVolume(st);
-    this._body.style.paddingBottom = st ? "80px" : "";
+    this._body.style.paddingBottom = st ? "90px" : "";
     if (!!st !== was && this._config.layout === "rows" && this._config.fit_height) this._renderGrid();
   }
 
@@ -1157,17 +1350,37 @@ class JakeoCard extends HTMLElement {
     if (picture) {
       const mini = el("img", "mini");
       mini.alt = "";
+      // Lire les couleurs d'une image d'un autre site demande son accord : YouTube le donne.
+      if (picture.startsWith("https://i.ytimg.com/")) mini.crossOrigin = "anonymous";
+      mini.addEventListener("load", () => {
+        if (!mini.isConnected) return;
+        let tint = null;
+        try {
+          tint = tintOf(mini);
+        } catch (err) { /* image illisible : la barre reste grise */ }
+        this._tint(tint);
+      });
       mini.src = picture;
       // Image introuvable : la barre reprend sa forme sans miniature.
       mini.addEventListener("error", () => {
+        if (mini.isConnected) this._tint(null);
         mini.remove();
         this._now.classList.remove("pic");
       });
       parts.unshift(mini);
     }
+    if (!picture) this._tint(null);
+    keys.classList.toggle("many", keys.children.length > 3);
     this._now.classList.toggle("pic", !!picture);
     this._now.replaceChildren(...parts);
     this._tickNow();
+  }
+
+  _tint(tint) {
+    ["a", "b", "c"].forEach((name, i) => {
+      if (tint) this._now.style.setProperty(`--tint-${name}`, tint[i]);
+      else this._now.style.removeProperty(`--tint-${name}`);
+    });
   }
 
   _tickNow() {
@@ -1187,28 +1400,28 @@ class JakeoCard extends HTMLElement {
     if (a.media_duration) this._nowLine.style.width = `${Math.min(100, (pos / a.media_duration) * 100)}%`;
   }
 
-  /* Taille des affiches pour que toutes les bandes tiennent dans la hauteur de l'écran. */
+  /* Taille des affiches pour que toutes les bandes tiennent dans la hauteur de l'écran. Si elles
+     devenaient illisibles, la carte garde ses tailles normales et la page défile. */
   _fit(count, hero) {
-    // Le carrousel prend un bon tiers de la hauteur ; ses cartes en découlent.
-    if (this.isConnected) {
-      const at = this.getBoundingClientRect().top;
-      if (at >= 0) this._top = at;
-    }
-    const free = this._config.fit_height && this._top !== undefined ? window.innerHeight - this._top : 0;
-    this._heroHeight = hero ? Math.round(Math.max(290, Math.min(470, (free || 1080) * 0.36))) : 0;
+    const narrow = this._narrow();
+    this._trackHeight = narrow ? 324 : 372;
     this._posterWidth = 0;
     if (!this._config.fit_height || !count || !this.isConnected) return;
     const top = this.getBoundingClientRect().top;
     if (top >= 0) this._top = top; // mesuré page non défilée, puis conservé
     if (this._top === undefined) return;
     const used = (node) => (node && node.style.display !== "none" ? node.offsetHeight : 0);
-    const chrome = 24 + used(this._banner) + used(this._header) + used(this._toolbar) + (this._nowState() ? 80 : 0);
-    const taken = this._heroHeight ? this._heroHeight + 12 : 0;
-    const perSection = (window.innerHeight - this._top - chrome - taken - 8 - 14 * (count - 1)) / count;
-    // Par bande : son titre, la légende sous l'affiche et la barre de défilement.
-    const height = perSection - 34 - (this._config.show_titles ? 24 : 0) - 10;
-    // En dessous de 100 px les affiches sont illisibles : mieux vaut alors défiler.
-    this._posterWidth = Math.max(100, Math.round(Math.min(420, height) * (2 / 3)));
+    const free = window.innerHeight - this._top - 32 - used(this._banner) - used(this._header) - used(this._toolbar);
+    // Autour du carrousel : titre, points, ligne d'informations et marges du panneau.
+    const track = Math.round(Math.max(230, Math.min(this._trackHeight, free * 0.28)));
+    const taken = hero ? track + 224 : 0;
+    // Par bande : marges du panneau, titre, légende et espace avant la suivante.
+    const perSection = (free - taken) / count - 52 - 40 - 15 - (this._config.show_titles ? 47 : 0);
+    const width = Math.round(Math.min(420, perSection) * (2 / 3));
+    if (width < 100) return;
+    this._trackHeight = track;
+    // La barre de lecture prend un peu de place, sans faire changer de présentation.
+    this._posterWidth = Math.max(100, width - (this._nowState() ? Math.round((90 / count) * (2 / 3)) : 0));
   }
 
   _picture(item) {
@@ -1273,7 +1486,7 @@ class JakeoCard extends HTMLElement {
         }
       }
       sheet.prepend(head);
-      const again = el("button", "btn", "🎲 Un autre");
+      const again = iconButton("btn", "dice", "Un autre");
       again.addEventListener("click", () => this._random());
       actions.prepend(again);
     }
@@ -1291,7 +1504,7 @@ class JakeoCard extends HTMLElement {
     const first = [];
     if (detail.released) first.push(`Sorti le ${new Date(detail.released + "T12:00:00").toLocaleDateString()}`);
     else if (detail.year) first.push(String(detail.year));
-    if (detail.minutes) first.push(detail.minutes >= 60 ? `${Math.floor(detail.minutes / 60)} h ${String(detail.minutes % 60).padStart(2, "0")}` : `${detail.minutes} min`);
+    if (detail.minutes) first.push(duration(detail.minutes));
     if (detail.episodes > 1) first.push(`${detail.episodes} épisodes`);
     if (detail.certificate) first.push(detail.certificate);
     if (first.length) lines.push(first.join(" · "));
@@ -1466,34 +1679,40 @@ class JakeoCard extends HTMLElement {
 
 /* Carte « Jakeo YouTube » : les vidéos des chaînes suivies, dans l'ordre de publication. */
 const YT_STYLE = `
-  .hero.wide .hcard .art { aspect-ratio: 16 / 9; }
+  .hero.wide .art { aspect-ratio: 16 / 9; }
   .vid { flex: 0 0 var(--video-width, 205px); min-width: 0; cursor: pointer; scroll-snap-align: start; }
-  .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden;
-    background: var(--secondary-background-color); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden;
+    background: var(--secondary-background-color); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .vt { margin-top: 6px; font-size: 13px; line-height: 1.3; min-height: 2.6em; overflow: hidden;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-    color: var(--primary-text-color); overflow-wrap: anywhere; }
-  .vm { margin-top: 2px; font-size: 11.5px; color: var(--secondary-text-color);
+  .vt { margin-top: 11px; font-size: 14px; font-weight: 500; line-height: 1.3; min-height: 2.6em; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .vm { margin-top: 3px; font-size: 14px; line-height: 1.3; color: var(--secondary-text-color);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chans { display: flex; gap: 6px; overflow-x: auto; padding: 0 2px 8px; scrollbar-width: none; }
+  .vm.playing { color: #f5b62b; }
+  .chans { display: flex; gap: 8px; overflow-x: auto; margin: 0 calc(var(--edge) * -1); padding: 3px var(--edge); scrollbar-width: none; }
   .chans::-webkit-scrollbar { display: none; }
-  .chan { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px 3px 3px; }
-  .chan.all { padding: 7px 13px; }
-  .round { width: 24px; height: 24px; border-radius: 50%; flex: 0 0 24px; object-fit: cover;
+  .chan { flex: 0 0 auto; }
+  .chan:not(.all), .who { padding-left: 7px; }
+  .round { width: 30px; height: 30px; border-radius: 50%; flex: none; object-fit: cover;
     display: inline-flex; align-items: center; justify-content: center; color: #fff;
-    font-size: 11px; font-weight: 700; }
-  .who { display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px;
-    border-color: var(--primary-color); }
-  .menu { position: absolute; right: 12px; z-index: 150; min-width: 200px; padding: 6px;
-    border-radius: 14px; background: var(--card-background-color, #262626);
-    border: 1px solid var(--divider-color, #444); box-shadow: 0 14px 34px rgba(0,0,0,.6); }
-  .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px;
-    border: 0; border-radius: 9px; background: none; cursor: pointer; font: inherit;
-    font-size: 14.5px; color: var(--primary-text-color); text-align: left; }
-  .menu button.on { background: var(--secondary-background-color); }
+    font-size: 13px; font-weight: 600; }
+  .who { border-color: var(--violet); background: #1d1733; }
+  .by { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    font-size: 13px; line-height: 1.2; }
+  .by > span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .by .round { width: 46px; height: 46px; padding: 3px; box-sizing: content-box; border: 3px solid var(--c);
+    background-clip: content-box; font-size: 18px; }
+  .narrow .by { width: 78px; }
+  .narrow .by .round { width: 38px; height: 38px; }
+  .menu { position: absolute; left: 12px; z-index: 150; min-width: 220px; padding: 6px;
+    border-radius: 20px; background: #171421;
+    border: 1px solid var(--divider-color); box-shadow: 0 14px 34px rgba(0,0,0,.6); }
+  .menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 10px;
+    border: 0; border-radius: 14px; background: none; cursor: pointer; font: inherit;
+    font-size: 15px; color: var(--primary-text-color); text-align: left; }
+  .menu button.on { background: #2b2545; }
   .vid.done .thumb img { opacity: .45; }
-  .sheet .video { border-radius: 12px; overflow: hidden; aspect-ratio: 16 / 9; background: #222; margin-bottom: 14px; }
+  .sheet .video { border-radius: 18px; overflow: hidden; aspect-ratio: 16 / 9; background: #222; margin-bottom: 16px; }
   .sheet .video img { width: 100%; height: 100%; object-fit: cover; display: block; }
 `;
 
@@ -1509,6 +1728,15 @@ function when(published, now) {
   const options = { day: "numeric", month: "short" };
   if (date.getFullYear() !== now.getFullYear()) options.year = "numeric";
   return date.toLocaleDateString("fr-FR", options);
+}
+
+/* Ancienneté d'une vidéo ; au-delà d'un mois, sa date. */
+function ago(published, now) {
+  const minutes = Math.max(1, Math.floor((now.getTime() - Date.parse(published)) / 60000));
+  if (minutes < 60) return `Il y a ${minutes} min`;
+  if (minutes < 1440) return `Il y a ${Math.floor(minutes / 60)} h`;
+  if (minutes < 31 * 1440) return `Il y a ${Math.floor(minutes / 1440)} j`;
+  return when(published, now);
 }
 
 class JakeoYoutubeCard extends JakeoCard {
@@ -1627,13 +1855,14 @@ class JakeoYoutubeCard extends JakeoCard {
     this._toolbar = el("div", "toolbar");
     this._searchEl = el("input", "search");
     this._searchEl.type = "search";
+    this._searchEl.setAttribute("aria-label", "Rechercher");
     this._searchEl.placeholder = "Rechercher une vidéo ou une chaîne…";
     this._searchEl.value = this._query;
     this._searchEl.addEventListener("input", () => {
       this._query = this._searchEl.value;
       this._renderGrid();
     });
-    this._refreshEl = el("button", "chip", "⟳ Actualiser");
+    this._refreshEl = iconButton("chip", "sync", "Actualiser");
     this._refreshEl.title = "Relire les dernières vidéos des chaînes";
     this._refreshEl.addEventListener("click", async () => {
       this._refreshEl.disabled = true;
@@ -1648,10 +1877,12 @@ class JakeoYoutubeCard extends JakeoCard {
     });
     this._whoEl = el("button", "chip who");
     this._whoEl.addEventListener("click", () => this._toggleMenu());
-    this._randomEl = el("button", "chip", "🎲 Au hasard");
+    this._randomEl = iconButton("chip", "dice", "Au hasard");
     this._randomEl.title = "Une vidéo au hasard parmi celles que vous n'avez pas vues";
     this._randomEl.addEventListener("click", () => this._randomVideo());
-    this._toolbar.append(this._searchEl, this._randomEl, this._seenEl, this._refreshEl, this._whoEl);
+    const chips = el("div", "chips");
+    chips.append(this._whoEl, this._seenEl, this._randomEl, this._refreshEl);
+    this._toolbar.append(this._searchEl, chips);
 
     this._body = el("div");
     this._banner = el("div", "banner");
@@ -1747,8 +1978,6 @@ class JakeoYoutubeCard extends JakeoCard {
     this._whoEl.style.display = accounts.length > 1 ? "" : "none";
     const name = current ? current.title : "Tous";
     this._whoEl.replaceChildren(this._round(current ? name : "∞"), el("span", null, `${name} ▾`));
-    // Sur un écran étroit, la recherche garde la place.
-    this._refreshEl.textContent = this._card.clientWidth < 520 ? "⟳" : "⟳ Actualiser";
     this._renderGrid();
     this._updateNow();
   }
@@ -1776,7 +2005,7 @@ class JakeoYoutubeCard extends JakeoCard {
     const video = pool[Math.floor(Math.random() * pool.length)];
     this._lastRandom = video.id;
     const count = unseen.length || mine.length;
-    this._openVideo(video, channels.get(video.channel), `🎲 Au hasard · parmi ${count} vidéo${count > 1 ? "s" : ""}${unseen.length ? ` non vue${count > 1 ? "s" : ""}` : ""}`);
+    this._openVideo(video, channels.get(video.channel), `Au hasard · parmi ${count} vidéo${count > 1 ? "s" : ""}${unseen.length ? ` non vue${count > 1 ? "s" : ""}` : ""}`);
   }
 
   /* Une vidéo joue si la télé affiche son titre ; l'auteur départage deux titres identiques. */
@@ -1797,8 +2026,10 @@ class JakeoYoutubeCard extends JakeoCard {
       mark.title = "Vue";
       thumb.appendChild(mark);
     } else if (Date.parse(video.published) > this._since) thumb.appendChild(el("div", "badge", "Nouveau"));
-    if (this._videoPlaying(video, channel)) thumb.appendChild(this._playingBadge());
-    cell.append(thumb, el("div", "vt", video.title), el("div", "vm", `${channel ? channel.title : ""} · ${when(video.published, now)}`));
+    const playing = this._videoPlaying(video, channel);
+    if (playing) thumb.classList.add("lit");
+    cell.append(thumb, el("div", "vt", video.title), playing ? el("div", "vm playing", this._playingText())
+      : el("div", "vm", `${channel ? channel.title : ""} · ${when(video.published, now)}`));
     cell.title = video.title;
     cell.addEventListener("click", () => this._openVideo(video, channel));
     return cell;
@@ -1816,7 +2047,7 @@ class JakeoYoutubeCard extends JakeoCard {
   }
 
   _strip(title, count, videos, channels, now) {
-    const section = el("div", "section");
+    const section = el("div", "section panel");
     const head = el("div", "section-head");
     head.append(el("div", "section-title", title), el("div", "count", count));
     const row = el("div", "grid row");
@@ -1828,6 +2059,7 @@ class JakeoYoutubeCard extends JakeoCard {
 
   _renderGrid() {
     if (!this._body) return;
+    this._narrow();
     if (this._error) return this._message(this._error);
     if (!this._data) return this._message("Chargement…");
     const accounts = this._accounts();
@@ -1863,7 +2095,7 @@ class JakeoYoutubeCard extends JakeoCard {
       const none = !mine.length ? "Aucune vidéo pour l'instant : les flux des chaînes n'ont pas répondu." : `Aucune vidéo à voir sur ces ${days} derniers jours.`;
       parts.push(el("div", "empty", query ? "Aucune vidéo ne correspond à cette recherche." : none));
     } else {
-      parts.push(this._strip(query ? "Résultats" : "Abonnements", query ? plural(videos.length) : "dans l'ordre de publication →", videos, channels, now));
+      parts.push(this._strip(query ? "Résultats" : "Abonnements", query ? plural(videos.length) : this._narrow() ? "par date" : "dans l'ordre de publication", videos, channels, now));
     }
     if (!query && mine.length) parts.push(this._byChannel(mine, channels, now, plural));
     this._body.replaceChildren(...parts);
@@ -1880,7 +2112,7 @@ class JakeoYoutubeCard extends JakeoCard {
     if (this._channel && !channels.has(this._channel)) this._channel = "";
     const shown = this._channel ? videos.filter((video) => video.channel === this._channel) : [...latest.values()];
     const title = this._channel ? channels.get(this._channel).title : "Par chaîne";
-    const section = this._strip(title, this._channel ? plural(shown.length) : "la dernière vidéo de chacune", shown, channels, now);
+    const section = this._strip(title, this._channel ? plural(shown.length) : this._narrow() ? "de A à Z" : "la dernière vidéo de chacune", shown, channels, now);
     const chips = el("div", "chans");
     const add = (id, label, picture) => {
       const chip = el("button", `chip chan${id ? "" : " all"}${this._channel === id ? " on" : ""}`);
@@ -1901,34 +2133,47 @@ class JakeoYoutubeCard extends JakeoCard {
   }
 
   _videoHero(videos, channels, now) {
-    const box = el("div", "hero wide");
+    const box = el("div", "hero wide panel");
     const room = (this._card && this._card.clientWidth) || 800;
-    // La vignette du centre occupe au plus 60 % de la largeur ; la hauteur en découle.
-    const width = Math.round(Math.max(190, Math.min(330, room * 0.6)));
-    const height = Math.round(((width - 20) * 9) / 16 + 134);
-    box.style.setProperty("--hero-h", `${height}px`);
+    const narrow = this._narrow();
+    // La vignette du centre laisse voir ses voisines ; la hauteur en découle.
+    const width = Math.round(narrow ? Math.min(270, room * 0.7) : Math.min(400, room * 0.5));
+    box.style.setProperty("--track-h", `${Math.round(((width - 20) * 9) / 16 + 64)}px`);
     box.style.setProperty("--hero-w", `${width}px`);
-    box.append(el("div", "hero-title", room < 520 ? "Dernières vidéos" : "Dernières vidéos de mes abonnements"));
-    if (room >= 420) box.append(el("div", "hero-count", room < 520 ? "les plus récentes d'abord →" : "de la plus récente à la plus ancienne →"));
-    const track = el("div", "track");
-    const dots = el("div", "dots");
-    const cards = videos.map((video) => {
-      const card = el("div", "hcard");
+    const head = el("div", "section-head");
+    head.append(el("div", "section-title", "Dernières vidéos"), el("div", "count", narrow ? `${videos.length} récente${videos.length > 1 ? "s" : ""}` : "les plus récentes d'abord"));
+    box.appendChild(head);
+    const entries = videos.map((video) => {
+      const channel = channels.get(video.channel);
       const art = el("div", "art");
       art.appendChild(this._thumb(video, true, true));
       if (Date.parse(video.published) > this._since) art.appendChild(el("div", "badge", "Nouveau"));
-      const channel = channels.get(video.channel);
-      if (this._videoPlaying(video, channel)) art.appendChild(this._playingBadge());
-      card.append(art, el("div", "t", video.title), el("div", "m", `${channel ? channel.title : ""} · ${when(video.published, now)}`));
-      card.addEventListener("click", () => {
-        if (card.dataset.center === "1") this._openVideo(video, channel);
-        else track.scrollTo({ left: card.offsetLeft + card.offsetWidth / 2 - track.clientWidth / 2, behavior: "smooth" });
-      });
-      track.appendChild(card);
-      if (videos.length > 1) dots.appendChild(el("span"));
-      return card;
+      return { art, title: video.title, lit: this._videoPlaying(video, channel), open: () => this._openVideo(video, channel) };
     });
-    return this._carousel(box, track, dots, cards, `yt|${videos.map((video) => video.id).join(",")}`, width);
+    const info = (at) => {
+      const video = videos[at];
+      const channel = channels.get(video.channel);
+      const play = this._config.launcher ? iconButton("btn primary", "play", `Lire sur ${this._launcherName()}`)
+        : iconButton("btn primary", "info", "Voir la fiche");
+      play.addEventListener("click", async () => {
+        if (!this._config.launcher) return this._openVideo(video, channel);
+        await this._playVideo(video, play, this._launchStatus());
+        if (this._drawHero) this._drawHero();
+      });
+      let by = null;
+      if (channel) {
+        by = el("div", "by");
+        by.style.setProperty("--c", COLORS[at % COLORS.length]);
+        by.append(this._round(channel.title, channel.picture), el("span", null, channel.title));
+      }
+      return this._infoRow(ago(video.published, new Date()), video.title, this._videoPlaying(video, channel), play, by);
+    };
+    return this._carousel(box, entries, `yt|${videos.map((video) => video.id).join(",")}`, width, info);
+  }
+
+  _launcherName() {
+    const st = this._hass && this._hass.states[this._config.launcher];
+    return (st && st.attributes.friendly_name) || "la télé";
   }
 
   _openVideo(video, channel, random) {
@@ -1946,9 +2191,7 @@ class JakeoYoutubeCard extends JakeoCard {
     const status = el("div", "status");
     const launcher = this._config.launcher;
     if (launcher) {
-      const st = this._hass && this._hass.states[launcher];
-      const name = (st && st.attributes.friendly_name) || "la télé";
-      const play = el("button", "btn primary", `▶ Lire sur ${name}`);
+      const play = iconButton("btn primary", "play", `Lire sur ${this._launcherName()}`);
       play.addEventListener("click", () => this._playVideo(video, play, status));
       actions.appendChild(play);
     }
@@ -1974,7 +2217,7 @@ class JakeoYoutubeCard extends JakeoCard {
     close.addEventListener("click", () => this._close());
     actions.append(open, mark);
     if (random) {
-      const again = el("button", "btn", "🎲 Une autre");
+      const again = iconButton("btn", "dice", "Une autre");
       again.addEventListener("click", () => this._randomVideo());
       actions.appendChild(again);
     }
